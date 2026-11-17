@@ -10,7 +10,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const spec: unknown = parse(readFileSync(resolve(root, '../site/swagger.yml'), 'utf8'));
+const spec: unknown = parse(
+  readFileSync(resolve(root, '../dabus-connect/swagger.yml'), 'utf8'),
+);
 if (!isRecord(spec) || !Array.isArray(spec.servers) || !isRecord(spec.paths)) {
   throw new Error('DaBus OpenAPI specification has an invalid server or paths section');
 }

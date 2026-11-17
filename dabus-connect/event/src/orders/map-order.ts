@@ -1,5 +1,9 @@
 import type { Address, CentPrecisionMoney, Customer, LineItem, Order, TaxedItemPrice } from '@commercetools/platform-sdk';
 import { alpha2ToAlpha3 } from 'i18n-iso-countries';
+import {
+  Order as DabusOrder,
+  CustomerAddress as DabusAddress,
+} from '../generated/dabus-client';
 
 export type OrderForExport = Pick<Order,
   'orderNumber' | 'createdAt' | 'customerEmail' | 'customerId' | 'locale' |
@@ -10,42 +14,6 @@ export type OrderForExport = Pick<Order,
     variant: { sku?: string };
     taxedPrice?: Pick<TaxedItemPrice, 'totalNet' | 'totalGross'>;
   }>;
-};
-
-type DabusAddress = {
-  street1: string;
-  country: string;
-  address_type: 'billing' | 'shipping';
-  street2?: string;
-  city?: string;
-  state?: string;
-  postcode?: string;
-  telephone?: string;
-  company?: string;
-  contact_name?: string;
-  last_name?: string;
-};
-
-export type DabusOrder = {
-  order_number: string;
-  order_origin: string;
-  customer: { email: string; first_name: string; last_name: string; identifier?: string };
-  is_guest: boolean;
-  currency: string;
-  total: number;
-  contact_email: string;
-  order_items: Array<{
-    sku: string;
-    qty: number;
-    price: number;
-    price_incl_tax: number;
-    row_total: number;
-    row_total_incl_tax: number;
-    tax_amount: number;
-    name?: string;
-  }>;
-  addresses: DabusAddress[];
-  created_at: string;
 };
 
 function required(value: string | undefined, field: string): string {

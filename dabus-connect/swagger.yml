@@ -3746,14 +3746,14 @@ components:
         name: Diff
         wrapped: true
   securitySchemes:
-    'OAuth 2':
+    'OAuth2':
       type: oauth2
       description: 'AWS cognito'
       flows:
         clientCredentials:
           authorizationUrl: 'https://auth.uat.dabus.io/oauth2/token'
           tokenUrl: 'https://auth.uat.dabus.io/oauth2/token'
-          scopes: []
+          scopes: {}
 tags:
   -
     name: AttributeRepositoryV1
