@@ -5,8 +5,15 @@ import {
   CustomerAddress as DabusAddress,
 } from '../generated/dabus-client';
 
+const STATUS_BY_ORDER_STATE: Record<string, DabusOrder.StatusEnum> = {
+  Open: DabusOrder.StatusEnum.Pending,
+  Confirmed: DabusOrder.StatusEnum.Processing,
+  Complete: DabusOrder.StatusEnum.Complete,
+  Cancelled: DabusOrder.StatusEnum.Canceled,
+};
+
 export type OrderForExport = Pick<Order,
-  'orderNumber' | 'createdAt' | 'customerEmail' | 'customerId' | 'locale' |
+  'orderNumber' | 'orderState' | 'createdAt' | 'customerEmail' | 'customerId' | 'locale' |
   'billingAddress' | 'shippingAddress' | 'customLineItems'
 > & {
   taxedPrice?: { totalGross: CentPrecisionMoney };
@@ -29,22 +36,22 @@ function amount(money: CentPrecisionMoney): number {
   return money.centAmount / 10 ** money.fractionDigits;
 }
 
-function mapAddress(address: Address, type: DabusAddress['address_type']): DabusAddress {
+function mapAddress(address: Address, type: DabusAddress['addressType']): DabusAddress {
   const street = [address.streetName, address.streetNumber].filter(Boolean).join(' ');
   const country = alpha2ToAlpha3(address.country);
   if (!country) throw new Error('Unsupported address country');
   return {
-    street1: required(street, `${type} street`),
+    street1: required(street, `${String(type)} street`),
     country,
-    address_type: type,
+    addressType: type,
     ...(address.additionalStreetInfo && { street2: address.additionalStreetInfo }),
     ...(address.city && { city: address.city }),
     ...(address.state && { state: address.state }),
     ...(address.postalCode && { postcode: address.postalCode }),
     ...(address.phone && { telephone: address.phone }),
     ...(address.company && { company: address.company }),
-    ...(address.firstName && { contact_name: address.firstName }),
-    ...(address.lastName && { last_name: address.lastName }),
+    ...(address.firstName && { contactName: address.firstName }),
+    ...(address.lastName && { lastName: address.lastName }),
   };
 }
 
@@ -56,23 +63,23 @@ export function mapOrder(order: OrderForExport, customer: Customer | undefined, 
   const firstName = required(customer?.firstName ?? address?.firstName, 'customer first name');
   const lastName = required(customer?.lastName ?? address?.lastName, 'customer last name');
   const addresses: DabusAddress[] = [];
-  if (order.billingAddress) addresses.push(mapAddress(order.billingAddress, 'billing'));
-  if (order.shippingAddress) addresses.push(mapAddress(order.shippingAddress, 'shipping'));
+  if (order.billingAddress) addresses.push(mapAddress(order.billingAddress, DabusAddress.AddressTypeEnum.Billing));
+  if (order.shippingAddress) addresses.push(mapAddress(order.shippingAddress, DabusAddress.AddressTypeEnum.Shipping));
 
   return {
-    order_number: required(order.orderNumber, 'order number'),
-    order_origin: required(origin, 'order origin'),
+    orderNumber: required(order.orderNumber, 'order number'),
+    orderOrigin: required(origin, 'order origin'),
     customer: {
       email,
-      first_name: firstName,
-      last_name: lastName,
+      firstName: firstName,
+      lastName: lastName,
       ...(order.customerId && { identifier: order.customerId }),
     },
-    is_guest: !order.customerId,
+    isGuest: !order.customerId,
     currency: order.taxedPrice.totalGross.currencyCode,
     total: amount(order.taxedPrice.totalGross),
-    contact_email: email,
-    order_items: order.lineItems.map((item) => {
+    contactEmail: email,
+    orderItems: order.lineItems.map((item) => {
       if (!item.taxedPrice || item.quantity <= 0) {
         throw new Error('Order line has no calculated tax totals or quantity');
       }
@@ -88,15 +95,16 @@ export function mapOrder(order: OrderForExport, customer: Customer | undefined, 
         sku: required(item.variant.sku, 'line item SKU'),
         qty: item.quantity,
         price: net / item.quantity,
-        price_incl_tax: gross / item.quantity,
-        row_total: net,
-        row_total_incl_tax: gross,
-        tax_amount: (item.taxedPrice.totalGross.centAmount - item.taxedPrice.totalNet.centAmount) /
+        priceInclTax: gross / item.quantity,
+        rowTotal: net,
+        rowTotalInclTax: gross,
+        taxAmount: (item.taxedPrice.totalGross.centAmount - item.taxedPrice.totalNet.centAmount) /
           10 ** item.taxedPrice.totalGross.fractionDigits,
         ...(name && { name }),
       };
     }),
     addresses,
-    created_at: order.createdAt,
+    status: STATUS_BY_ORDER_STATE[order.orderState],
+    createdAt: new Date(order.createdAt),
   };
 }

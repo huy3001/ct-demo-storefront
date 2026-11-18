@@ -3,6 +3,7 @@
   "exclude": ["node_modules", "**/*.spec.ts"],
   "compilerOptions": {
     "resolveJsonModule": true,
+    "strictPropertyInitialization": false,
     "outDir": "./build",
     "rootDir": "./src",
     "inlineSourceMap": true

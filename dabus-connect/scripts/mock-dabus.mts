@@ -14,11 +14,11 @@ const spec: unknown = parse(
   readFileSync(resolve(root, '../dabus-connect/swagger.yml'), 'utf8'),
 );
 if (!isRecord(spec) || !Array.isArray(spec.servers) || !isRecord(spec.paths)) {
-  throw new Error('DaBus OpenAPI specification has an invalid server or paths section');
+  throw new Error('Dabus OpenAPI specification has an invalid server or paths section');
 }
 const server = spec.servers[0];
 if (!isRecord(server) || !isRecord(server.variables) || typeof server.url !== 'string') {
-  throw new Error('DaBus OpenAPI specification has an invalid server');
+  throw new Error('Dabus OpenAPI specification has an invalid server');
 }
 const variables = server.variables;
 const expandedUrl = server.url.replace(/\{([^}]+)\}/g, (_match, name: string) => {
@@ -43,7 +43,7 @@ paths['/'] = {
     security: [],
     responses: {
       '200': {
-        description: 'Local DaBus mock is running',
+        description: 'Local Dabus mock is running',
         content: {
           'application/json': {
             schema: { type: 'object', properties: { status: { type: 'string' } } },
@@ -75,7 +75,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 }
 prism.on('error', (error) => {
   cleanup();
-  console.error('Unable to start the DaBus mock:', error.message);
+  console.error('Unable to start the Dabus mock:', error.message);
   process.exitCode = 1;
 });
 prism.on('exit', (code, signal) => {

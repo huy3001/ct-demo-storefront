@@ -1,6 +1,6 @@
 openapi: 3.0.0
 info:
-  title: 'DaBus API Specification'
+  title: 'Dabus API Specification'
   description: 'REST API Specification in OpenAPI 3 format'
   license:
     name: Commercial
@@ -16,7 +16,7 @@ servers:
         enum:
           - v1
         default: v1
-        description: 'The DaBus API version.'
+        description: 'The Dabus API version.'
       sandbox:
         default: commercetools
         description: 'The sandbox.'
@@ -1517,7 +1517,7 @@ paths:
           required: false
           schema:
             type: string
-          example: magento
+          example: commercetools
         -
           name: status
           in: query
@@ -3092,7 +3092,7 @@ components:
           minLength: 1
           xml:
             name: OrderOrigin
-          example: magento
+          example: commercetools
           nullable: false
         status:
           description: 'Interface CanonicalOrderInterface.'

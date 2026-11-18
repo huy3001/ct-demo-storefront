@@ -26,6 +26,9 @@ deployAs:
         - key: CTP_SCOPE
           description: commercetools Composable Commerce client scope
           required: true
+        - key: DABUS_WEBHOOK_SECRET
+          description: Shared secret Dabus sends in the x-dabus-webhook-secret header
+          required: true
   - name: job
     applicationType: job
     endpoint: /job
@@ -62,6 +65,16 @@ deployAs:
           description: commercetools Composable Commerce API region
           required: true
           default: "europe-west1.gcp"
+        - key: DABUS_BASE_URL
+          description: Dabus API base URL including version, sandbox and system code, e.g. https://host/v1/commercetools/my-project
+          required: true
+        - key: DABUS_TOKEN_URL
+          description: Dabus OAuth 2 client-credentials token URL
+          required: true
+        - key: DABUS_ORDER_ORIGIN
+          description: Order origin value sent to Dabus for orders created in commercetools
+          required: true
+          default: commercetools
       securedConfiguration:
         - key: CTP_PROJECT_KEY
           description: commercetools Composable Commerce project key
@@ -74,6 +87,12 @@ deployAs:
           required: true
         - key: CTP_SCOPE
           description: commercetools Composable Commerce client scope
+          required: true
+        - key: DABUS_CLIENT_ID
+          description: Dabus OAuth 2 client ID
+          required: true
+        - key: DABUS_CLIENT_SECRET
+          description: Dabus OAuth 2 client secret
           required: true
   # - name: merchant-center-custom-application
   #   applicationType: merchant-center-custom-application

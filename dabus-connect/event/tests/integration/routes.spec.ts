@@ -22,7 +22,7 @@ describe('Testing router', () => {
     });
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
-      message: 'Bad request: No customer id in the Pub/Sub message',
+      message: 'Bad request: Pub/Sub message has no data',
     });
   });
   test('Post empty body', async () => {

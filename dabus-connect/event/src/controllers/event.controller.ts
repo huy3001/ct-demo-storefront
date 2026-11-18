@@ -1,73 +1,62 @@
 import { Request, Response } from 'express';
-import { createApiRoot } from '../client/create.client';
+import { createApiRoot } from '../clients/commercetools';
+import { getDabusClient } from '../clients/dabus';
 import CustomError from '../errors/custom.error';
+import { parseOrderMessage, syncOrder } from '../sync/order-sync';
 import { logger } from '../utils/logger.utils';
 
 /**
- * Exposed event POST endpoint.
- * Receives the Pub/Sub message and works with it
- *
- * @param {Request} request The express request
- * @param {Response} response The express response
- * @returns
+ * Receives a Google Cloud Pub/Sub push message carrying an Order message.
+ * Valid and intentionally skipped messages are acknowledged; only transient
+ * failures answer 500 so Pub/Sub redelivers with backoff.
  */
 export const post = async (request: Request, response: Response) => {
-  let customerId = undefined;
-
-  // Check request body
   if (!request.body) {
     logger.error('Missing request body.');
     throw new CustomError(400, 'Bad request: No Pub/Sub message was received');
   }
-
-  // Check if the body comes in a message
-  if (!request.body.message) {
+  const pubSubMessage = request.body.message;
+  if (!pubSubMessage) {
     logger.error('Missing body message');
     throw new CustomError(400, 'Bad request: Wrong No Pub/Sub message format');
   }
-
-  // Receive the Pub/Sub message
-  const pubSubMessage = request.body.message;
-
-  // For our example we will use the customer id as a var
-  // and the query the commercetools sdk with that info
-  const decodedData = pubSubMessage.data
-    ? Buffer.from(pubSubMessage.data, 'base64').toString().trim()
-    : undefined;
-
-  if (decodedData) {
-    const jsonData = JSON.parse(decodedData);
-    //CoCo sending message to indicate the resource was created, does not need processing
-    if ('ResourceCreated' === jsonData.notificationType) {
-      throw new CustomError(
-        202,
-        `Incoming message is about subscription resource creation. Skip handling the message.`
-      );
-    }
-
-    customerId = jsonData.customer.id;
+  if (!pubSubMessage.data) {
+    throw new CustomError(400, 'Bad request: Pub/Sub message has no data');
   }
 
-  if (!customerId) {
-    throw new CustomError(
-      400,
-      'Bad request: No customer id in the Pub/Sub message'
+  let data: unknown;
+  try {
+    data = JSON.parse(
+      Buffer.from(pubSubMessage.data, 'base64').toString('utf-8')
     );
+  } catch {
+    throw new CustomError(400, 'Bad request: Pub/Sub data is not valid JSON');
+  }
+
+  const message = parseOrderMessage(data);
+  if (!message) {
+    // Includes the ResourceCreated notification sent when the subscription is created.
+    logger.info('Ignoring message that is not an order change');
+    response.status(204).send();
+    return;
+  }
+
+  const orderOrigin = process.env.DABUS_ORDER_ORIGIN;
+  if (!orderOrigin) {
+    throw new CustomError(500, 'DABUS_ORDER_ORIGIN is not configured');
   }
 
   try {
-    const customer = await createApiRoot()
-      .customers()
-      .withId({ ID: Buffer.from(customerId).toString() })
-      .get()
-      .execute();
-
-    // Execute the tasks in need
-    logger.info(customer);
+    const outcome = await syncOrder(message, {
+      apiRoot: createApiRoot(),
+      dabus: getDabusClient(),
+      orderOrigin,
+    });
+    logger.info(`Order ${message.orderId} sync outcome: ${outcome}`);
   } catch (error) {
-    throw new CustomError(400, `Bad request: ${error}`);
+    logger.error(`Order ${message.orderId} sync failed: ${String(error)}`);
+    throw new CustomError(500, 'Order sync failed; message will be retried');
   }
 
-  // Return the response for the client
   response.status(204).send();
 };

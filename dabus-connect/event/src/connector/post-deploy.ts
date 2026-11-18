@@ -1,12 +1,16 @@
 import { createApiRoot } from '../client/create.client';
 import { assertError } from '../utils/assert.utils';
 import { Config } from '../interfaces/config.interface';
-import { createCustomerCreateSubscription } from './actions';
+import {
+  createOrderSubscription,
+  ensureOrderSyncCustomType,
+} from './actions';
 import { readConfiguration } from '../utils/config.utils';
 
 async function postDeploy(config: Config): Promise<void> {
   const apiRoot = createApiRoot();
-  await createCustomerCreateSubscription(apiRoot, config);
+  await ensureOrderSyncCustomType(apiRoot);
+  await createOrderSubscription(apiRoot, config);
 }
 
 async function run(): Promise<void> {

@@ -1,135 +1,58 @@
+import type { FieldDefinition } from '@commercetools/platform-sdk';
 import { ByProjectKeyRequestBuilder } from '@commercetools/platform-sdk/dist/declarations/src/generated/client/by-project-key-request-builder';
 
-const CART_UPDATE_EXTENSION_KEY = 'myconnector-cartUpdateExtension';
-const CART_DISCOUNT_TYPE_KEY = 'myconnector-cartDiscountType';
+const CUSTOM_TYPE_KEY = 'dabus-order-sync-metadata';
 
-export async function createCartUpdateExtension(
-  apiRoot: ByProjectKeyRequestBuilder,
-  applicationUrl: string
-): Promise<void> {
-  const {
-    body: { results: extensions },
-  } = await apiRoot
-    .extensions()
-    .get({
-      queryArgs: {
-        where: `key = "${CART_UPDATE_EXTENSION_KEY}"`,
-      },
-    })
-    .execute();
+const FIELD_DEFINITIONS: FieldDefinition[] = ['lastUpdatedBy', 'dabusSyncStatus'].map(
+  (name) => ({
+    name,
+    label: { en: name === 'lastUpdatedBy' ? 'Last updated by' : 'Dabus sync status' },
+    required: false,
+    type: { name: 'String' },
+    inputHint: 'SingleLine',
+  })
+);
 
-  if (extensions.length > 0) {
-    const extension = extensions[0];
-
-    await apiRoot
-      .extensions()
-      .withKey({ key: CART_UPDATE_EXTENSION_KEY })
-      .delete({
-        queryArgs: {
-          version: extension.version,
-        },
-      })
-      .execute();
-  }
-
-  await apiRoot
-    .extensions()
-    .post({
-      body: {
-        key: CART_UPDATE_EXTENSION_KEY,
-        destination: {
-          type: 'HTTP',
-          url: applicationUrl,
-        },
-        triggers: [
-          {
-            resourceTypeId: 'cart',
-            actions: ['Update'],
-          },
-        ],
-      },
-    })
-    .execute();
-}
-
-export async function deleteCartUpdateExtension(
+/** Idempotent: creates the Order custom type or adds any missing fields. */
+export async function ensureOrderSyncCustomType(
   apiRoot: ByProjectKeyRequestBuilder
 ): Promise<void> {
   const {
-    body: { results: extensions },
-  } = await apiRoot
-    .extensions()
-    .get({
-      queryArgs: {
-        where: `key = "${CART_UPDATE_EXTENSION_KEY}"`,
-      },
-    })
-    .execute();
-
-  if (extensions.length > 0) {
-    const extension = extensions[0];
-
-    await apiRoot
-      .extensions()
-      .withKey({ key: CART_UPDATE_EXTENSION_KEY })
-      .delete({
-        queryArgs: {
-          version: extension.version,
-        },
-      })
-      .execute();
-  }
-}
-
-export async function createCustomCartDiscountType(
-  apiRoot: ByProjectKeyRequestBuilder
-): Promise<void> {
-  const {
-    body: { results: types },
+    body: { results },
   } = await apiRoot
     .types()
-    .get({
-      queryArgs: {
-        where: `key = "${CART_DISCOUNT_TYPE_KEY}"`,
-      },
-    })
+    .get({ queryArgs: { where: `key = "${CUSTOM_TYPE_KEY}"` } })
     .execute();
 
-  if (types.length > 0) {
-    const type = types[0];
-
+  if (results.length === 0) {
     await apiRoot
       .types()
-      .withKey({ key: CART_DISCOUNT_TYPE_KEY })
-      .delete({
-        queryArgs: {
-          version: type.version,
+      .post({
+        body: {
+          key: CUSTOM_TYPE_KEY,
+          name: { en: 'Dabus order sync metadata' },
+          resourceTypeIds: ['order'],
+          fieldDefinitions: FIELD_DEFINITIONS,
         },
       })
       .execute();
+    return;
   }
 
+  const type = results[0];
+  const present = new Set(type.fieldDefinitions.map((field) => field.name));
+  const missing = FIELD_DEFINITIONS.filter((field) => !present.has(field.name));
+  if (missing.length === 0) return;
   await apiRoot
     .types()
+    .withKey({ key: CUSTOM_TYPE_KEY })
     .post({
       body: {
-        key: CART_DISCOUNT_TYPE_KEY,
-        name: {
-          en: 'Custom type to store a string',
-        },
-        resourceTypeIds: ['cart-discount'],
-        fieldDefinitions: [
-          {
-            type: {
-              name: 'String',
-            },
-            name: 'customCartField',
-            label: {
-              en: 'Custom cart field',
-            },
-            required: false,
-          },
-        ],
+        version: type.version,
+        actions: missing.map((fieldDefinition) => ({
+          action: 'addFieldDefinition',
+          fieldDefinition,
+        })),
       },
     })
     .execute();

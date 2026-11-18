@@ -1,12 +1,9 @@
 import { Router } from 'express';
-import { logger } from '../utils/logger.utils';
-import { post } from '../controllers/service.controller';
+import { post } from '../controllers/webhook.controller';
 
 const serviceRouter = Router();
 
-serviceRouter.post('/', async (req, res, next) => {
-  logger.info('Service post message received');
-
+serviceRouter.post('/webhooks/dabus', async (req, res, next) => {
   try {
     await post(req, res);
   } catch (error) {

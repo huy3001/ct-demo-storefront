@@ -10,7 +10,6 @@
   "devDependencies": {
     "@stoplight/prism-cli": "5.16.0",
     "@types/node": "^26.6.6",
-    "orval": "^8.48.0",
     "yaml": "^2.8.1"
   }
 }

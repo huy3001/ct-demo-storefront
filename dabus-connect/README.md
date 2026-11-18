@@ -7,26 +7,18 @@
 
 This is the `starter-typescript` template to develop [connect applications](https://marketplace.commercetools.com/) in TypeScript.
 
-## DaBus order integration: work in progress
+## Dabus order sync
 
-The order mapper and DaBus OAuth/order client are implemented in `event/src/orders`.
-They are not connected to the event handler or scheduled job. The starter
-subscription and job still contain example behavior; **do not deploy this
-connector yet**.
+Stateless two-way order sync, as specified in [AGENTS.md](./AGENTS.md).
 
-The current mapper requires an order number, customer email and name, calculated
-tax totals, and SKUs. It rejects custom line items. Addresses use ISO alpha-3
-country codes, as agreed for the DaBus contract. Only explicitly mapped fields
-are exported; payment, discount, shipping, custom fields, and order status
-mapping still require implementation and verification against DaBus.
+- **Outbound (`event/`)**: a commercetools Subscription (`OrderCreated`, `OrderStateChanged`) pushes to `POST /event`. The controller decodes the Pub/Sub message, skips orders whose `lastUpdatedBy` is `dabus` (clearing the flag), maps the order with `src/mappers/orderMapper.ts`, creates or updates it in Dabus through the generated client, and records `dabusSyncStatus` (`SYNCED` or `FAILED`) on the order. Transient failures answer 500 so Pub/Sub retries; unmappable orders are marked `FAILED` and acknowledged.
+- **Inbound (`service/`)**: `POST /service/webhooks/dabus` with header `x-dabus-webhook-secret` and body `{"order_number": "...", "status": "pending|processing|complete|canceled|..."}`. The payload shape is an assumption: `swagger.yml` defines no webhook. `pending`, `processing`, `complete` and `canceled` change the order state and tag `lastUpdatedBy: dabus`; other statuses write nothing.
+- **Lifecycle**: `postDeploy` creates the `dabus-order-sync-metadata` Order custom type and, in `event/`, the `dabus-order-sync-subscription`. `preUndeploy` deletes only the subscription.
+- **Client**: `event/src/generated/dabus-client/` is generated with swagger-codegen (command in AGENTS.md). It uses camelCase models and ignores the OAuth scheme, so `src/clients/dabus.ts` converts keys to snake_case and adds the bearer token.
 
-The client uses OAuth client credentials, checks for an existing order before
-creating it, and relies on the confirmed DaBus guarantee that an order number
-cannot be created twice. HTTP failures are surfaced to the caller. Event
-delivery, retries, reconciliation, configuration, and deployment wiring are
-not yet implemented.
+Configuration is in `connect.yaml`. `DAbUS_BASE_URL` includes the version, sandbox and system code. Plain HTTP is accepted only for loopback hosts such as the local mock.
 
-## Local DaBus API mock
+## Local Dabus API mock
 
 With Node.js 24.18 or later, run `npm install` and then `npm run mock:dabus`
 from this directory. The mock listens only on `http://127.0.0.1:4000` and
@@ -34,10 +26,9 @@ uses the server-variable defaults from `../site/swagger.yml`; for example,
 `GET /v1/commercetools/test-b2b-project/orders`. Send a dummy bearer token
 for operations requiring OAuth.
 
-This is a Prism-generated mock, not DaBus: responses are synthetic, writes
+This is a Prism-generated mock, not Dabus: responses are synthetic, writes
 are not persisted, and OAuth credentials are not verified. Stop it with
-Ctrl+C. The production order client requires HTTPS and cannot use this HTTP
-mock without separate test-only configuration.
+Ctrl+C. The Dabus client accepts this HTTP URL because it is a loopback host.
 
 ## Instructions
 

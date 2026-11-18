@@ -1,10 +1,10 @@
 import { createApiRoot } from '../client/create.client';
 import { assertError } from '../utils/assert.utils';
-import { deleteCustomerCreateSubscription } from './actions';
+import { removeOrderSubscription } from './actions';
 
 async function preUndeploy(): Promise<void> {
   const apiRoot = createApiRoot();
-  await deleteCustomerCreateSubscription(apiRoot);
+  await removeOrderSubscription(apiRoot);
 }
 
 async function run(): Promise<void> {
