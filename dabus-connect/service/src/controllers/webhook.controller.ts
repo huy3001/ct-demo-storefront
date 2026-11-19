@@ -115,9 +115,9 @@ async function applyStatus(
 
 /** POST /service/webhooks/dabus */
 export const post = async (request: Request, response: Response) => {
-  const secret = process.env.DAbUS_WEBHOOK_SECRET;
+  const secret = process.env.DABUS_WEBHOOK_SECRET;
   if (!secret) {
-    throw new CustomError(500, 'DAbUS_WEBHOOK_SECRET is not configured');
+    throw new CustomError(500, 'DABUS_WEBHOOK_SECRET is not configured');
   }
   if (!isAuthorized(request.header(WEBHOOK_SECRET_HEADER), secret)) {
     throw new CustomError(401, 'Unauthorized');
