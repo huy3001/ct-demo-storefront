@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionApiRoot, persistSession } from '@/lib/ct/session';
 import { getOrCreateCart, setCheckoutAddresses } from '@/lib/ct/cart';
-import { createCheckoutSession } from '@/lib/ct/checkout';
+import {
+  createCheckoutSession,
+  createFutureOrderNumber,
+} from '@/lib/ct/checkout';
 import { getCustomerById } from '@/lib/ct/customer';
 import { ensureBusinessUnitCart, QuoteRequestError } from '@/lib/ct/quotes';
 import { customerPhone } from '@/lib/customer-profile';
@@ -33,8 +36,13 @@ export async function POST(req: NextRequest) {
 
     let checkoutCart = cart;
     let profileContact: { firstName?: string; lastName?: string; email?: string; phone?: string } | undefined;
+    let orderUser = 'guest';
     if (session.customerId) {
       const customer = await getCustomerById(apiRoot, session.customerId);
+      orderUser =
+        customer.customerNumber ||
+        [customer.firstName, customer.lastName].filter(Boolean).join(' ') ||
+        customer.email;
       profileContact = {
         firstName: customer.firstName,
         lastName: customer.lastName,
@@ -69,7 +77,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await createCheckoutSession(checkoutCart.id);
+    const orderNumber = createFutureOrderNumber(orderUser);
+    const result = await createCheckoutSession(checkoutCart.id, orderNumber);
     return NextResponse.json({ ...result, profileContact });
   } catch (err) {
     if (err instanceof QuoteRequestError) {

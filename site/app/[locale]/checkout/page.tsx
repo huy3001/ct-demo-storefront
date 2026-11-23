@@ -52,10 +52,11 @@ export default function CheckoutPage() {
           const body = await res.json().catch(() => ({}));
           throw new Error(body.message ?? 'Failed to start checkout');
         }
-        const { sessionId, projectKey, region, profileContact } = (await res.json()) as {
+        const { sessionId, projectKey, region, orderNumber, profileContact } = (await res.json()) as {
           sessionId: string;
           projectKey: string;
           region: string;
+          orderNumber: string;
           profileContact?: { firstName?: string; lastName?: string; email?: string; phone?: string };
         };
 
@@ -97,7 +98,11 @@ export default function CheckoutPage() {
             if (message.code === 'checkout_completed' && !completed.current) {
               completed.current = true;
               void completeCheckout(cart.id)
-                .then(() => router.push(`/${locale}/checkout/confirmation`))
+                .then(() =>
+                  router.push(
+                    `/${locale}/checkout/confirmation?orderNumber=${encodeURIComponent(orderNumber)}`,
+                  ),
+                )
                 .catch((err) => {
                   completed.current = false;
                   setError(err instanceof Error ? err.message : 'Failed to clear completed cart');
