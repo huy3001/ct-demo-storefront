@@ -1,0 +1,3 @@
+[submodule "dabus-jobs-application"]
+	path = dabus-jobs-application
+	url = https://github.com/huy3001/ct-dabus-jobs-application
