@@ -40,7 +40,7 @@ deployAs:
           description: commercetools Composable Commerce client secret
           required: true
         - key: CTP_SCOPE
-          description: Client scopes including manage_business_units, manage_customers, manage_products, manage_orders, manage_categories, manage_inventory, and manage_channels for the project
+          description: Project scopes manage_orders manage_categories manage_products manage_customers manage_business_units manage_inventory manage_channels manage_types manage_subscriptions
           required: true
         - key: DABUS_WEBHOOK_SECRET
           description: Shared secret Dabus sends in the x-dabus-webhook-secret header
@@ -69,6 +69,9 @@ deployAs:
         - key: DABUS_TOKEN_URL
           description: Dabus OAuth 2 client-credentials token URL
           required: true
+        - key: CTP_DABUS_CLIENT_ID
+          description: Client ID used by the service app for inbound commercetools writes, enabling Product and ProductType loop prevention
+          required: true
         - key: DABUS_ORDER_ORIGIN
           description: Order origin value sent to Dabus for orders created in commercetools
           required: true
@@ -84,7 +87,7 @@ deployAs:
           description: commercetools Composable Commerce client secret
           required: true
         - key: CTP_SCOPE
-          description: commercetools Composable Commerce client scope
+          description: Project scopes manage_orders manage_categories manage_products manage_customers manage_business_units manage_inventory manage_channels manage_types manage_subscriptions
           required: true
         - key: DABUS_CLIENT_ID
           description: Dabus OAuth 2 client ID

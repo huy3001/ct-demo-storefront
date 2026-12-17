@@ -70,6 +70,17 @@ describe('createOrderSubscription', () => {
           topicArn: 'arn:aws:sns:us-east-2:123:orders',
           authenticationMode: 'IAM',
         },
+        messages: expect.arrayContaining([
+          expect.objectContaining({ resourceTypeId: 'business-unit' }),
+          expect.objectContaining({ resourceTypeId: 'customer' }),
+          expect.objectContaining({ resourceTypeId: 'product' }),
+          expect.objectContaining({ resourceTypeId: 'inventory-entry' }),
+        ]),
+        changes: [
+          { resourceTypeId: 'category' },
+          { resourceTypeId: 'channel' },
+          { resourceTypeId: 'product-type' },
+        ],
       }),
     });
   });

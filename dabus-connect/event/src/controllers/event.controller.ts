@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { createApiRoot } from '../clients/commercetools';
 import { getDabusClient } from '../clients/dabus';
 import CustomError from '../errors/custom.error';
-import { parseOrderMessage, syncOrder } from '../sync/order-sync';
+import { parseSyncMessage, routeSync } from '../sync/router';
 import { logger } from '../utils/logger.utils';
 
 /**
@@ -61,29 +61,32 @@ export const post = async (request: Request, response: Response) => {
     );
   }
 
-  const message = parseOrderMessage(data);
+  const message = parseSyncMessage(data);
   if (!message) {
     // Includes the ResourceCreated notification sent when the subscription is created.
-    logger.info('Ignoring message that is not an order change');
+    logger.info('Ignoring unsupported subscription notification');
     response.status(204).send();
     return;
   }
 
   const orderOrigin = process.env.DABUS_ORDER_ORIGIN;
-  if (!orderOrigin) {
+  if (message.resource.typeId === 'order' && !orderOrigin) {
     throw new CustomError(500, 'DABUS_ORDER_ORIGIN is not configured');
   }
 
   try {
-    const outcome = await syncOrder(message, {
+    const outcome = await routeSync(message, {
       apiRoot: createApiRoot(),
       dabus: getDabusClient(),
-      orderOrigin,
-    });
-    logger.info(`Order ${message.orderId} sync outcome: ${outcome}`);
+    }, orderOrigin ?? '');
+    logger.info(
+      `${message.resource.typeId} ${message.resource.id} sync outcome: ${outcome}`
+    );
   } catch (error) {
-    logger.error(`Order ${message.orderId} sync failed: ${String(error)}`);
-    throw new CustomError(500, 'Order sync failed; message will be retried');
+    logger.error(
+      `${message.resource.typeId} ${message.resource.id} sync failed: ${String(error)}`
+    );
+    throw new CustomError(500, 'Sync failed; message will be retried');
   }
 
   response.status(204).send();

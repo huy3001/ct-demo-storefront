@@ -9,6 +9,7 @@ import {
 } from '../sync/order-sync';
 import { logger } from '../utils/logger.utils';
 
+const LEGACY_SUBSCRIPTION_KEY = 'dabus-order-sync-subscription';
 const FIELD_DEFINITIONS: FieldDefinition[] = [
   {
     name: LAST_UPDATED_BY,
@@ -29,7 +30,7 @@ const FIELD_DEFINITIONS: FieldDefinition[] = [
 export async function ensureOrderSyncCustomType(
   apiRoot: ByProjectKeyRequestBuilder
 ): Promise<void> {
-  logger.info(`Ensuring DaBus Order custom type "${CUSTOM_TYPE_KEY}" exists`);
+  logger.info(`Ensuring DaBus sync custom type "${CUSTOM_TYPE_KEY}" exists`);
   const {
     body: { results },
   } = await apiRoot
@@ -44,8 +45,15 @@ export async function ensureOrderSyncCustomType(
       .post({
         body: {
           key: CUSTOM_TYPE_KEY,
-          name: { en: 'Dabus order sync metadata' },
-          resourceTypeIds: ['order'],
+          name: { en: 'Dabus sync metadata' },
+          resourceTypeIds: [
+            'order',
+            'category',
+            'business-unit',
+            'customer',
+            'channel',
+            'inventory-entry',
+          ],
           fieldDefinitions: FIELD_DEFINITIONS,
         },
       })
@@ -81,30 +89,73 @@ export async function ensureOrderSyncCustomType(
   logger.info(`Updated DaBus Order custom type "${CUSTOM_TYPE_KEY}"`);
 }
 
-async function deleteOrderSubscription(
-  apiRoot: ByProjectKeyRequestBuilder
+async function deleteSubscription(
+  apiRoot: ByProjectKeyRequestBuilder,
+  key: string
 ): Promise<void> {
   const {
     body: { results },
   } = await apiRoot
     .subscriptions()
-    .get({ queryArgs: { where: `key = "${ORDER_SUBSCRIPTION_KEY}"` } })
+    .get({ queryArgs: { where: `key = "${key}"` } })
     .execute();
 
   if (results.length > 0) {
     await apiRoot
       .subscriptions()
-      .withKey({ key: ORDER_SUBSCRIPTION_KEY })
+      .withKey({ key })
       .delete({ queryArgs: { version: results[0].version } })
       .execute();
   }
 }
 
-const ORDER_MESSAGES = [
+async function deleteOrderSubscription(
+  apiRoot: ByProjectKeyRequestBuilder
+): Promise<void> {
+  await deleteSubscription(apiRoot, ORDER_SUBSCRIPTION_KEY);
+  await deleteSubscription(apiRoot, LEGACY_SUBSCRIPTION_KEY);
+}
+
+const SYNC_MESSAGES = [
   {
     resourceTypeId: 'order',
     types: ['OrderCreated', 'OrderStateChanged'],
   },
+  {
+    resourceTypeId: 'business-unit',
+    types: [
+      'BusinessUnitCreated',
+      'BusinessUnitNameChanged',
+      'BusinessUnitContactEmailSet',
+    ],
+  },
+  {
+    resourceTypeId: 'customer',
+    types: [
+      'CustomerCreated',
+      'CustomerEmailChanged',
+      'CustomerFirstNameSet',
+      'CustomerLastNameSet',
+    ],
+  },
+  {
+    resourceTypeId: 'product',
+    types: [
+      'ProductCreated',
+      'ProductPublished',
+      'ProductVariantAdded',
+      'ProductPriceChanged',
+    ],
+  },
+  {
+    resourceTypeId: 'inventory-entry',
+    types: ['InventoryEntryCreated', 'InventoryEntryQuantitySet'],
+  },
+];
+const SYNC_CHANGES = [
+  { resourceTypeId: 'category' as const },
+  { resourceTypeId: 'channel' as const },
+  { resourceTypeId: 'product-type' as const },
 ];
 
 export async function createOrderSubscription(
@@ -133,7 +184,8 @@ export async function createOrderSubscription(
             topicArn,
             authenticationMode: 'IAM',
           },
-          messages: ORDER_MESSAGES,
+          messages: SYNC_MESSAGES,
+          changes: SYNC_CHANGES,
         },
       })
       .execute();
@@ -164,7 +216,8 @@ export async function createOrderSubscription(
             topic: gcpTopicName,
             projectId: gcpProjectId,
           },
-          messages: ORDER_MESSAGES,
+          messages: SYNC_MESSAGES,
+          changes: SYNC_CHANGES,
         },
       })
       .execute();

@@ -1,7 +1,7 @@
 import type { FieldDefinition } from '@commercetools/platform-sdk';
 import { ByProjectKeyRequestBuilder } from '@commercetools/platform-sdk/dist/declarations/src/generated/client/by-project-key-request-builder';
 
-const CUSTOM_TYPE_KEY = 'dabus-order-sync-metadata';
+const CUSTOM_TYPE_KEY = 'dabus-sync-metadata';
 
 const FIELD_DEFINITIONS: FieldDefinition[] = ['lastUpdatedBy', 'dabusSyncStatus'].map(
   (name) => ({
@@ -30,8 +30,15 @@ export async function ensureOrderSyncCustomType(
       .post({
         body: {
           key: CUSTOM_TYPE_KEY,
-          name: { en: 'Dabus order sync metadata' },
-          resourceTypeIds: ['order'],
+          name: { en: 'Dabus sync metadata' },
+          resourceTypeIds: [
+            'order',
+            'category',
+            'business-unit',
+            'customer',
+            'channel',
+            'inventory-entry',
+          ],
           fieldDefinitions: FIELD_DEFINITIONS,
         },
       })

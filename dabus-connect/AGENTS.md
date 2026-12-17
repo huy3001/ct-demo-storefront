@@ -1,14 +1,15 @@
-# AI Agent Implementation Guideline: commercetools Connect ↔ Dabus 2-Way Order Sync & Jobs Proxy
+# AI Agent Implementation Guideline: commercetools Connect ↔ Dabus Bidirectional Sync & Jobs Proxy
 
 ## 1. Project Context & Architecture
-You are implementing a **stateless, bidirectional (2-way) Order synchronization application and Scheduled Jobs observer proxy** built on the **commercetools Connect TypeScript Starter Template** to integrate **commercetools** with **Dabus** and deploy directly inside the **commercetools Merchant Center**.
+You are implementing a **stateless, bidirectional synchronization application for Order, Category, Company (Business Unit), Customer, Product, Attribute, Inventory Source (Channel), and Inventory Entry**, plus a Scheduled Jobs observer proxy.
 
 * **Descriptor (`connect.yaml`):** Defines a multi-application Connect bundle containing an `event` application (outbound) and a `service` application (inbound webhooks + Merchant Center jobs proxy), plus shared configuration variables (`standardConfiguration` and `securedConfiguration`).
-* **Outbound Flow (commercetools → Dabus):** Managed by the **`event/`** application. commercetools Connect automatically provisions a messaging Subscription (`OrderCreated`, `OrderStateChanged`) and pushes events via HTTP `POST` to the `event` Express endpoint. The controller checks for infinite loops and invokes the generated Dabus TypeScript client.
-* **Inbound Flow (Dabus → commercetools):** Managed by the **`service/`** application. Connect exposes a public HTTPS endpoint (`POST /webhooks/dabus`) where Dabus pushes fulfillment/status updates. The controller updates the commercetools order using `@commercetools/platform-sdk` and tags `lastUpdatedBy: 'dabus'`.
+* **Outbound Flow (commercetools → Dabus):** Managed by **`event/`**. A unified Subscription handles all eight domains. The router re-fetches each resource, applies loop prevention, maps it through a pure mapper, and performs GET → POST/PUT upsert through the generated Dabus client.
+* **Inbound Flow (Dabus → commercetools):** Managed by **`service/`**. `POST /webhooks/dabus` and the simulation endpoint share one `upsertInbound` implementation that detects all eight entities, maps to commercetools drafts/actions, and uses optimistic concurrency.
 * **Scheduled Jobs Observer Proxy (`GET /api/dabus/jobs`):** Exposed by the **`service/`** application for our standalone Merchant Center Custom Application (`mc-dabus-jobs`). Because Dabus has no native `/jobs` endpoint and no data may be stored on commercetools' server side, `service` dynamically queries Dabus repository search endpoints (`updated_at` / `created_at` timestamps) for **Past Jobs** and computes **Upcoming Jobs** in memory via `cron-parser`.
-* **Lifecycle Automation (`postDeploy` / `preUndeploy`):** Automated scripts inside `event/src/connector/` and `service/src/connector/` automatically provision and clean up the commercetools Order Subscription and Custom Type (`lastUpdatedBy`, `dabusSyncStatus`) when a user installs or uninstalls the app in Merchant Center.
-* **State Management:** Completely **stateless** (no external database or commercetools Custom Objects). All order sync metadata and loop-prevention flags live on commercetools `Order` Custom Fields and `externalId`.
+* **Lifecycle Automation (`postDeploy` / `preUndeploy`):** The event lifecycle script provisions `dabus-sync-metadata` and the `dabus-sync-subscription` with messages and changes for all eight domains.
+* **State Management:** Completely **stateless** (no external database or commercetools Custom Objects). Customizable resources use sync metadata; Product and Product Type loop prevention uses the dedicated inbound client ID configured as `CTP_DABUS_CLIENT_ID`.
+* **Customer creation:** The simulation creates customers with a randomly generated password; they must use the password-reset flow to establish their own password.
 
 ---
 
@@ -43,13 +44,16 @@ Follow the standard multi-application layout expected by commercetools Connect:
 │       ├── controllers/
 │       │   └── event.controller.ts            # Handles AWS SNS & GCP Pub/Sub HTTP POST messages
 │       ├── mappers/
-│       │   └── orderMapper.ts                 # Pure functions: commercetools Order -> Dabus Order DTO
+│       │   ├── orderMapper.ts                 # Pure functions: commercetools Order -> Dabus Order DTO
+│       │   └── *-mapper.ts                    # Pure mappers for the other seven domains
 │       ├── sync/
-│       │   └── order-sync.ts                  # Upsert logic (GET -> POST/PUT) & loop prevention
+│       │   ├── router.ts                      # Unified notification.resource.typeId dispatch
+│       │   ├── *-sync.ts                      # Resource re-fetch, guard, mapping, and upsert
+│       │   └── order-sync.ts                  # Existing Order upsert and metadata
 │       └── connector/
 │           ├── actions.ts                     # Auto-detects AWS SNS vs GCP Pub/Sub subscriptions
-│           ├── post-deploy.ts                 # Creates Order Subscription & Custom Type on install
-│           └── pre-undeploy.ts                # Deletes Order Subscription on uninstall
+│           ├── post-deploy.ts                 # Creates the all-domain Subscription & Custom Type
+│           └── pre-undeploy.ts                # Deletes the sync Subscription on uninstall
 └── service/                                   # Inbound App & Jobs Proxy: Dabus <-> commercetools
     ├── package.json
     ├── tsconfig.json
@@ -63,9 +67,10 @@ Follow the standard multi-application layout expected by commercetools Connect:
         ├── routes/
         │   └── service.route.ts               # Exposes POST /webhooks/dabus and GET /api/dabus/jobs
         ├── controllers/
-        │   ├── webhook.controller.ts          # Validates Dabus webhook & updates commercetools Order
+        │   ├── webhook.controller.ts          # Validates and routes all inbound webhook domains
         │   └── jobs.controller.ts             # Serves GET /api/dabus/jobs for Merchant Center UI
         ├── services/
+        │   ├── inbound-sync.ts                # Shared 8-domain Dabus -> commercetools upserts
         │   └── dabusJobs.service.ts           # Queries Dabus entity timestamps & computes cron schedules
         └── connector/
             ├── post-deploy.ts                 # Ensures Custom Type exists on install
@@ -78,7 +83,7 @@ Follow the standard multi-application layout expected by commercetools Connect:
 
 ### Rule 1: `connect.yaml` Configuration Standard
 * Define both `event` and `service` entries under `deployAs:` in `connect.yaml`.
-* Declare non-sensitive parameters (`DABUS_BASE_URL`, `DABUS_AUTH_URL`, `DABUS_ORDER_ORIGIN`, `CTP_PROJECT_KEY`, `CTP_REGION`, and optional `DABUS_JOB_SCHEDULES_JSON` on `service`) under `standardConfiguration`.
+* Declare non-sensitive parameters (`DABUS_BASE_URL`, `DABUS_AUTH_URL`, `DABUS_ORDER_ORIGIN`, `CTP_PROJECT_KEY`, `CTP_REGION`, `CTP_DABUS_CLIENT_ID`, and optional `DABUS_JOB_SCHEDULES_JSON` on `service`) under `standardConfiguration`.
 * Declare sensitive credentials (`DABUS_CLIENT_ID`, `DABUS_CLIENT_SECRET`, `CTP_CLIENT_ID`, `CTP_CLIENT_SECRET`, `DABUS_WEBHOOK_SECRET`) under `securedConfiguration`.
 * Do NOT declare `CONNECT_AWS_TOPIC_ARN`, `CONNECT_GCP_TOPIC_NAME`, or `CONNECT_GCP_PROJECT_ID` in `connect.yaml`—Connect injects them automatically at runtime.
 * Configure `postDeploy: npm install && npm run build && npm run connector:post-deploy` and `preUndeploy: npm install && npm run build && npm run connector:pre-undeploy` for `event`.
@@ -89,11 +94,12 @@ Follow the standard multi-application layout expected by commercetools Connect:
 * Note Dabus OpenAPI paths use singular resource names for single-item operations: `GET /order/{order_number}`, `POST /order`, `PUT /order/{order_number}`.
 
 ### Rule 3: Infinite Loop Prevention & Retry Behavior (Mandatory)
-* **In `service/src/controllers/webhook.controller.ts` (Dabus → commercetools):** Every order update call to `apiRoot.orders().withId(...).post(...)` MUST include `{ action: 'setCustomField', name: 'lastUpdatedBy', value: 'dabus' }` (or `setCustomType` if the order has no custom type yet).
+* **In `service/src/services/inbound-sync.ts` (Dabus → commercetools):** Every Order, Category, Business Unit, Customer, Channel, and Inventory Entry create/update MUST set the sync metadata. Preserve an existing Custom Type by adding the two fields to that Type rather than replacing it.
 * **In `event/src/sync/order-sync.ts` (commercetools → Dabus):**
-  * Skip ONLY when `order.custom?.fields?.lastUpdatedBy === 'dabus'`.
+  * Skip when `order.custom?.fields?.lastUpdatedBy === 'dabus'`; use the same guard for every other customizable outbound resource.
   * Do NOT skip when `dabusSyncStatus === 'FAILED'`—allow `OrderStateChanged` events to retry failed orders and update `dabusSyncStatus` to `'SYNCED'` on success.
   * Fall back to `order.id` if `order.orderNumber` is undefined.
+  * Product and Product Type cannot carry Custom Fields; filter writes made by the dedicated inbound client through `lastModifiedBy.clientId === CTP_DABUS_CLIENT_ID`.
 
 ### Rule 4: Multi-Cloud Notification Handling (`event` App)
 * `event/src/app.ts` MUST parse both `application/json` and `text/plain` (`express.json({ type: ['application/json', 'text/plain'] })`) because AWS SNS delivers JSON with `Content-Type: text/plain`.
@@ -104,9 +110,9 @@ Follow the standard multi-application layout expected by commercetools Connect:
 * Acknowledge valid or skipped messages with HTTP `204`; return HTTP `500` only on transient failures so the queue retries.
 
 ### Rule 5: `postDeploy` & `preUndeploy` Lifecycle Automation
-* **`ensureOrderSyncCustomType`:** Idempotently creates or updates Custom Type `dabus-order-sync-metadata` on `order` with fields `lastUpdatedBy` (`String`) and `dabusSyncStatus` (`String`).
-* **`createOrderSubscription`:** Auto-detects `CONNECT_AWS_TOPIC_ARN` (creates `SNS` subscription with `authenticationMode: 'IAM'`) vs. `CONNECT_GCP_TOPIC_NAME` + `CONNECT_GCP_PROJECT_ID` (creates `GoogleCloudPubSub` subscription, skipping if `local-dev-project`).
-* **`pre-undeploy.ts`:** Deletes `dabus-order-sync-subscription` by key/version without deleting the Custom Type.
+* **`ensureOrderSyncCustomType`:** Idempotently creates or updates Custom Type `dabus-sync-metadata` for Order, Category, Business Unit, Customer, Channel, and Inventory Entry.
+* **`createOrderSubscription`:** Auto-detects `CONNECT_AWS_TOPIC_ARN` vs. `CONNECT_GCP_TOPIC_NAME` and registers all required messages plus Channel/Product Type changes under `dabus-sync-subscription`.
+* **`pre-undeploy.ts`:** Deletes `dabus-sync-subscription` by key/version without deleting the Custom Type.
 
 ### Rule 6: Stateless Scheduled Jobs Proxy (`GET /api/dabus/jobs` in `service/`)
 * **Zero Storage:** Never persist job history in commercetools Custom Objects or a database.

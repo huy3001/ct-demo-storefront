@@ -3,6 +3,15 @@
   "exclude": ["node_modules", "**/*.spec.ts"],
   "compilerOptions": {
     "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": {
+      "@commercetools/ts-client": [
+        "node_modules/@commercetools/ts-client/dist/declarations/src/index.d.ts"
+      ],
+      "@commercetools/platform-sdk": [
+        "node_modules/@commercetools/platform-sdk/dist/declarations/src/index.d.ts"
+      ]
+    },
     "strictPropertyInitialization": false,
     "outDir": "./build",
     "rootDir": "./src",

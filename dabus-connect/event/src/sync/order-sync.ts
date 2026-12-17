@@ -8,8 +8,8 @@ import { DabusApiError, type DabusClient } from '../clients/dabus';
 import { mapOrder } from '../mappers/orderMapper';
 import { logger } from '../utils/logger.utils';
 
-export const CUSTOM_TYPE_KEY = 'dabus-order-sync-metadata';
-export const ORDER_SUBSCRIPTION_KEY = 'dabus-order-sync-subscription';
+export const CUSTOM_TYPE_KEY = 'dabus-sync-metadata';
+export const ORDER_SUBSCRIPTION_KEY = 'dabus-sync-subscription';
 export const LAST_UPDATED_BY = 'lastUpdatedBy';
 export const SYNC_STATUS = 'dabusSyncStatus';
 
@@ -118,11 +118,7 @@ export async function syncOrder(
   ).body;
 
   if (order.custom?.fields?.[LAST_UPDATED_BY] === 'dabus') {
-    logger.info(`Skipping order ${order.id}: last updated by DaBus`);
-    // Consume the flag so a later commercetools-originated change is synced.
-    await writeCustomFields(apiRoot, order.id, {
-      [LAST_UPDATED_BY]: 'commercetools',
-    });
+    logger.info(`Skipping order ${order.id}: lastUpdatedBy is dabus`);
     return 'skipped';
   }
 

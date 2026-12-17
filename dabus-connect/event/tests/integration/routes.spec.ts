@@ -2,7 +2,7 @@ import { expect } from '@jest/globals';
 import request from 'supertest';
 import app from '../../src/app';
 import * as enventController from '../../src/controllers/event.controller';
-import * as orderSync from '../../src/sync/order-sync';
+import * as syncRouter from '../../src/sync/router';
 import { readConfiguration } from '../../src/utils/config.utils';
 
 jest.mock('../../src/utils/config.utils');
@@ -59,7 +59,7 @@ describe('Testing router', () => {
   });
   test('Accepts SNS Notification JSON delivered as text/plain', async () => {
     const parse = jest
-      .spyOn(orderSync, 'parseOrderMessage')
+      .spyOn(syncRouter, 'parseSyncMessage')
       .mockReturnValue(undefined);
     const response = await request(app)
       .post('/event')
@@ -76,7 +76,7 @@ describe('Testing router', () => {
   });
   test('Accepts a Google Cloud Pub/Sub envelope', async () => {
     const parse = jest
-      .spyOn(orderSync, 'parseOrderMessage')
+      .spyOn(syncRouter, 'parseSyncMessage')
       .mockReturnValue(undefined);
     const data = { notificationType: 'ResourceCreated' };
     const response = await request(app)

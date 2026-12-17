@@ -49,10 +49,10 @@ export function mapDabusCompanyToCtDraft(body: Input): CompanyDraft {
   };
 }
 
-export function mapDabusCustomerToCtDraft(body: Input): CustomerDraft {
-  const password = body.identifier;
-  if (typeof password !== 'string' || !password.trim())
-    throw new CustomError(400, 'identifier is required');
+export function mapDabusCustomerToCtDraft(
+  body: Input,
+  password: string
+): CustomerDraft {
   return {
     email: required(body, 'email'),
     firstName: required(body, 'first_name'),
@@ -125,7 +125,7 @@ export function mapDabusOrderToCtDraft(body: Input): OrderImportDraft {
       },
     ],
     custom: {
-      type: { typeId: 'type', key: 'dabus-order-sync-metadata' },
+      type: { typeId: 'type', key: 'dabus-sync-metadata' },
       fields: { lastUpdatedBy: 'dabus', dabusSyncStatus: 'SYNCED' },
     },
   };

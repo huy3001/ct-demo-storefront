@@ -12,32 +12,16 @@ async function postDeploy(config: Config): Promise<void> {
   await createOrderSubscription(apiRoot, config);
 }
 
-async function run(): Promise<void> {
-  try {
-    const config = readConfiguration();
-    await postDeploy(config);
-  } catch (error) {
-    const errorWithBody =
-      typeof error === 'object' && error !== null && 'body' in error
-        ? error
-        : undefined;
-    const details =
-      errorWithBody?.body ||
-      (error instanceof Error ? error.message : undefined) ||
-      error;
-    let serialized: string;
-    if (typeof details === 'string') {
-      serialized = details;
-    } else {
-      try {
-        serialized = JSON.stringify(details, null, 2) ?? String(details);
-      } catch {
-        serialized = String(details);
-      }
-    }
-    process.stderr.write(`Post-deploy failed: ${serialized}\n`);
-    process.exitCode = 1;
-  }
-}
+run().catch((error: unknown) => {
+  const details =
+    typeof error === 'object' && error !== null
+      ? (error as { body?: unknown; message?: unknown })
+      : undefined;
+  console.error(JSON.stringify(details?.body || details?.message || error));
+  process.exitCode = 1;
+});
 
-run();
+async function run(): Promise<void> {
+  const config = readConfiguration();
+  await postDeploy(config);
+}

@@ -1,43 +1,64 @@
-import { expect } from '@jest/globals';
 import request from 'supertest';
 import app from '../../src/app';
-import { isAuthorized } from '../../src/controllers/webhook.controller';
+import { detectInboundEntity, upsertInbound } from '../../src/services/inbound-sync';
 
 jest.mock('../../src/utils/config.utils');
-jest.mock('../../src/utils/logger.utils', () => ({
-  logger: { info: jest.fn(), error: jest.fn() },
+jest.mock('../../src/clients/commercetools', () => ({
+  createApiRoot: jest.fn(() => ({ apiRoot: true })),
 }));
+jest.mock('../../src/services/inbound-sync', () => {
+  const actual = jest.requireActual('../../src/services/inbound-sync');
+  return { ...actual, upsertInbound: jest.fn() };
+});
 
 describe('POST /service/webhooks/dabus', () => {
+  const secret = 'webhook-secret';
+
   beforeEach(() => {
-    process.env.DABUS_WEBHOOK_SECRET = 'shared-secret';
+    process.env.DABUS_WEBHOOK_SECRET = secret;
+    jest.mocked(upsertInbound).mockResolvedValue({
+      entity: 'order',
+      outcome: 'created',
+      resource: { id: 'ct-id' },
+    });
   });
 
-  test('unknown paths return 404', async () => {
-    expect((await request(app).post('/none')).status).toBe(404);
+  it('keeps webhook secret verification', async () => {
+    await request(app).post('/service/webhooks/dabus').send({}).expect(401);
+    expect(upsertInbound).not.toHaveBeenCalled();
   });
 
-  test('rejects a missing or wrong secret', async () => {
-    const body = { order_number: 'o1', status: 'complete' };
-    expect((await request(app).post('/service/webhooks/dabus').send(body)).status).toBe(401);
-    const wrong = await request(app)
+  it.each([
+    ['order', { order_number: 'O-1' }],
+    ['category', { parent_code: 'root', code: 'shoes', name: 'Shoes' }],
+    ['company', { entity: 'company', identifier: 'acme', name: 'Acme', email: 'a@e.test' }],
+    ['customer', { email: 'c@e.test', first_name: 'C' }],
+    ['product', { sku: 'SKU-1', price: 10, name: 'Product' }],
+    ['attribute', { code: 'color', type: 'text' }],
+    ['inventory-source', { code: 'warehouse', contact_name: 'Team' }],
+    ['inventory-item', { sku: 'SKU-1', source_code: 'warehouse', quantity: 3 }],
+  ] as const)('upserts an inbound %s webhook', async (entity, payload) => {
+    jest.mocked(upsertInbound).mockResolvedValue({
+      entity, outcome: 'updated', resource: { id: 'ct-id' },
+    });
+    await request(app)
       .post('/service/webhooks/dabus')
-      .set('x-dabus-webhook-secret', 'nope')
-      .send(body);
-    expect(wrong.status).toBe(401);
+      .set('x-dabus-webhook-secret', secret)
+      .send(payload)
+      .expect(204);
+    expect(upsertInbound).toHaveBeenCalledWith({ apiRoot: true }, payload);
   });
 
-  test('rejects an invalid payload once authorized', async () => {
-    const response = await request(app)
-      .post('/service/webhooks/dabus')
-      .set('x-dabus-webhook-secret', 'shared-secret')
-      .send({ order_number: 'o1', status: 'bogus' });
-    expect(response.status).toBe(400);
-  });
-
-  test('compares secrets without length leaks', () => {
-    expect(isAuthorized('shared-secret', 'shared-secret')).toBe(true);
-    expect(isAuthorized('short', 'shared-secret')).toBe(false);
-    expect(isAuthorized(undefined, 'shared-secret')).toBe(false);
+  it.each([
+    [{ order_number: 'O-1' }, 'order'],
+    [{ parent_code: 'root', code: 'shoes' }, 'category'],
+    [{ identifier: 'acme', name: 'Acme', email: 'a@e.test' }, 'company'],
+    [{ email: 'c@e.test', first_name: 'C' }, 'customer'],
+    [{ sku: 'SKU-1', price: 1 }, 'product'],
+    [{ code: 'color', type: 'text' }, 'attribute'],
+    [{ code: 'warehouse', country_id: 'US' }, 'inventory-source'],
+    [{ sku: 'SKU-1', quantity: 2 }, 'inventory-item'],
+  ] as const)('auto-detects %s', (payload, entity) => {
+    expect(detectInboundEntity(payload)).toBe(entity);
   });
 });

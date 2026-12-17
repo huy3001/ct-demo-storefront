@@ -20,28 +20,23 @@ it('maps Company fields and normalizes its key', () => {
   });
 });
 
-it('maps Customer fields and requires a password', () => {
+it('maps Customer fields with the supplied password', () => {
   expect(
-    mapDabusCustomerToCtDraft({
-      identifier: 'example-password',
-      email: 'j@example.com',
-      first_name: 'Jane',
-      last_name: 'Doe',
-    })
+    mapDabusCustomerToCtDraft(
+      {
+        identifier: 'external-id',
+        email: 'j@example.com',
+        first_name: 'Jane',
+        last_name: 'Doe',
+      },
+      'generated-password'
+    )
   ).toEqual({
-    password: 'example-password',
+    password: 'generated-password',
     email: 'j@example.com',
     firstName: 'Jane',
     lastName: 'Doe',
   });
-  expect(() =>
-    mapDabusCustomerToCtDraft({
-      identifier: '',
-      email: 'j@example.com',
-      first_name: 'Jane',
-      last_name: 'Doe',
-    })
-  ).toThrow('identifier is required');
 });
 
 it('maps a Product with a valid key, slug, product type and money', () => {

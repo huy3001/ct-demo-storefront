@@ -1,7 +1,21 @@
 import {
+  Attribute,
+  AttributeRepositoryV1Api,
+  Category,
+  CategoryRepositoryV1Api,
+  Company,
+  CompanyRepositoryV1Api,
   Configuration,
+  Customer,
+  CustomerRepositoryV1Api,
+  InventorySource,
+  InventorySourceItem,
+  InventorySourceItemRepositoryV1Api,
+  InventorySourceRepositoryV1Api,
   Order,
   OrderRepositoryV1Api,
+  Product,
+  ProductRepositoryV1Api,
 } from '../generated/dabus-client';
 import { logger } from '../utils/logger.utils';
 
@@ -147,16 +161,32 @@ function isTokenResponse(
 export class DabusClient {
   private token?: { value: string; expiresAt: number };
   private readonly api: OrderRepositoryV1Api;
+  private readonly categories: CategoryRepositoryV1Api;
+  private readonly companies: CompanyRepositoryV1Api;
+  private readonly customers: CustomerRepositoryV1Api;
+  private readonly products: ProductRepositoryV1Api;
+  private readonly attributes: AttributeRepositoryV1Api;
+  private readonly inventorySources: InventorySourceRepositoryV1Api;
+  private readonly inventoryItems: InventorySourceItemRepositoryV1Api;
 
   constructor(
     private readonly settings: DabusSettings,
     private readonly fetchImpl: typeof fetch = fetch
   ) {
+    const configuration = new Configuration({ basePath: settings.baseUrl });
+    const fetcher = createDabusFetch(fetchImpl, () => this.accessToken()) as never;
     this.api = new OrderRepositoryV1Api(
-      new Configuration({ basePath: settings.baseUrl }),
+      configuration,
       settings.baseUrl,
-      createDabusFetch(fetchImpl, () => this.accessToken()) as never
+      fetcher
     );
+    this.categories = new CategoryRepositoryV1Api(configuration, settings.baseUrl, fetcher);
+    this.companies = new CompanyRepositoryV1Api(configuration, settings.baseUrl, fetcher);
+    this.customers = new CustomerRepositoryV1Api(configuration, settings.baseUrl, fetcher);
+    this.products = new ProductRepositoryV1Api(configuration, settings.baseUrl, fetcher);
+    this.attributes = new AttributeRepositoryV1Api(configuration, settings.baseUrl, fetcher);
+    this.inventorySources = new InventorySourceRepositoryV1Api(configuration, settings.baseUrl, fetcher);
+    this.inventoryItems = new InventorySourceItemRepositoryV1Api(configuration, settings.baseUrl, fetcher);
   }
 
   private async accessToken(): Promise<string> {
@@ -248,6 +278,76 @@ export class DabusClient {
   async updateOrder(order: Order): Promise<void> {
     await this.call(() =>
       this.api.orderRepositoryV1Update(order, order.orderNumber)
+    );
+  }
+
+  private async upsert<T>(
+    find: () => Promise<T>,
+    create: () => Promise<T>,
+    update: () => Promise<T>
+  ): Promise<void> {
+    try {
+      await this.call(find);
+      await this.call(update);
+    } catch (error) {
+      if (!(error instanceof DabusApiError) || error.status !== 404) throw error;
+      await this.call(create);
+    }
+  }
+
+  async upsertCategory(category: Category): Promise<void> {
+    await this.upsert(
+      () => this.categories.categoryRepositoryV1Get(category.name || category.code),
+      () => this.categories.categoryRepositoryV1Create(category),
+      () => this.categories.categoryRepositoryV1Update(category, category.name || category.code)
+    );
+  }
+
+  async upsertCompany(company: Company): Promise<void> {
+    await this.upsert(
+      () => this.companies.companyRepositoryV1Get(company.name),
+      () => this.companies.companyRepositoryV1Create(company),
+      () => this.companies.companyRepositoryV1Update(company, company.name)
+    );
+  }
+
+  async upsertCustomer(customer: Customer): Promise<void> {
+    await this.upsert(
+      () => this.customers.customerRepositoryV1Get(customer.email),
+      () => this.customers.customerRepositoryV1Create(customer),
+      () => this.customers.customerRepositoryV1Update(customer, customer.email)
+    );
+  }
+
+  async upsertProduct(product: Product): Promise<void> {
+    await this.upsert(
+      () => this.products.productRepositoryV1Get(product.sku),
+      () => this.products.productRepositoryV1Create(product),
+      () => this.products.productRepositoryV1Update(product, product.sku)
+    );
+  }
+
+  async upsertAttribute(attribute: Attribute): Promise<void> {
+    await this.upsert(
+      () => this.attributes.attributeRepositoryV1Get(attribute.code),
+      () => this.attributes.attributeRepositoryV1Create(attribute),
+      () => this.attributes.attributeRepositoryV1Update(attribute, attribute.code)
+    );
+  }
+
+  async upsertInventorySource(source: InventorySource): Promise<void> {
+    await this.upsert(
+      () => this.inventorySources.inventorySourceRepositoryV1Get(source.code),
+      () => this.inventorySources.inventorySourceRepositoryV1Create(source),
+      () => this.inventorySources.inventorySourceRepositoryV1Update(source, source.code)
+    );
+  }
+
+  async upsertInventoryItem(item: InventorySourceItem): Promise<void> {
+    await this.upsert(
+      () => this.inventoryItems.inventorySourceItemRepositoryV1Get(item.sourceCode, item.sku),
+      () => this.inventoryItems.inventorySourceItemRepositoryV1Create(item, item.sourceCode),
+      () => this.inventoryItems.inventorySourceItemRepositoryV1Update(item, item.sourceCode, item.sku)
     );
   }
 }

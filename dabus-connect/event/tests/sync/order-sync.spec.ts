@@ -67,14 +67,12 @@ describe('order sync', () => {
     expect(actions[0]).toMatchObject({ action: 'setCustomType', fields: { dabusSyncStatus: 'SYNCED' } });
   });
 
-  it('skips DaBus-originated changes and clears the flag', async () => {
+  it('skips DaBus-originated changes', async () => {
     const order = makeOrder({ lastUpdatedBy: 'dabus' });
     const { dabus, deps, post } = setup(order);
     expect(await syncOrder(created(order), deps)).toBe('skipped');
     expect(dabus.findOrder).not.toHaveBeenCalled();
-    expect(post.mock.calls[0][0].body.actions).toEqual([
-      { action: 'setCustomField', name: 'lastUpdatedBy', value: 'commercetools' },
-    ]);
+    expect(post).not.toHaveBeenCalled();
   });
 
   it('retries a previously failed order on OrderStateChanged and records SYNCED', async () => {
