@@ -43,10 +43,14 @@ interface JobSchedule {
 }
 
 export interface DabusJobsClientLike {
-  searchProducts(): Promise<unknown[]>;
-  searchInventoryItems(): Promise<unknown[]>;
   searchOrders(): Promise<unknown[]>;
-  searchShipments(): Promise<unknown[]>;
+  searchCategories(): Promise<unknown[]>;
+  searchCompanies(): Promise<unknown[]>;
+  searchCustomers(): Promise<unknown[]>;
+  searchProducts(): Promise<unknown[]>;
+  searchAttributes(): Promise<unknown[]>;
+  searchInventorySources(): Promise<unknown[]>;
+  searchInventoryItems(): Promise<unknown[]>;
 }
 
 interface JobsDependencies {
@@ -57,10 +61,31 @@ interface JobsDependencies {
 
 const DEFAULT_SCHEDULES: JobSchedule[] = [
   {
-    id: 'inventory-stock-sync',
-    jobName: 'Inventory Stock Sync',
+    id: 'order-sync',
+    jobName: 'Order Sync',
     cronExpression: '*/15 * * * *',
     scheduleLabel: 'Every 15 minutes',
+    enabled: true,
+  },
+  {
+    id: 'category-sync',
+    jobName: 'Category Sync',
+    cronExpression: '0 * * * *',
+    scheduleLabel: 'Every hour',
+    enabled: true,
+  },
+  {
+    id: 'company-sync',
+    jobName: 'Company Sync',
+    cronExpression: '0 * * * *',
+    scheduleLabel: 'Every hour',
+    enabled: true,
+  },
+  {
+    id: 'customer-sync',
+    jobName: 'Customer Sync',
+    cronExpression: '*/30 * * * *',
+    scheduleLabel: 'Every 30 minutes',
     enabled: true,
   },
   {
@@ -71,10 +96,24 @@ const DEFAULT_SCHEDULES: JobSchedule[] = [
     enabled: true,
   },
   {
-    id: 'shipment-sync',
-    jobName: 'Shipment Sync',
-    cronExpression: '*/30 * * * *',
-    scheduleLabel: 'Every 30 minutes',
+    id: 'attribute-sync',
+    jobName: 'Attribute Sync',
+    cronExpression: '0 * * * *',
+    scheduleLabel: 'Every hour',
+    enabled: true,
+  },
+  {
+    id: 'inventory-source-sync',
+    jobName: 'Inventory Source Sync',
+    cronExpression: '0 * * * *',
+    scheduleLabel: 'Every hour',
+    enabled: true,
+  },
+  {
+    id: 'inventory-stock-sync',
+    jobName: 'Inventory Stock Sync',
+    cronExpression: '*/15 * * * *',
+    scheduleLabel: 'Every 15 minutes',
     enabled: true,
   },
 ];
@@ -124,7 +163,11 @@ function parseSchedules(value: string | undefined): JobSchedule[] {
 function latestTimestamp(items: unknown[]): string | null {
   const timestamps = items.flatMap((item) => {
     if (!isRecord(item)) return [];
-    const candidate = item.updatedAt ?? item.createdAt;
+    const candidate =
+      item.updatedAt ??
+      item.updated_at ??
+      item.createdAt ??
+      item.created_at;
     if (typeof candidate !== 'string' && !(candidate instanceof Date))
       return [];
     const date = new Date(candidate);
@@ -159,28 +202,52 @@ async function loadPastJobs(
 ): Promise<PastJobItem[]> {
   const definitions: JobDefinition[] = [
     {
-      id: 'product-master-sync',
-      jobName: 'Product Master Sync',
-      entityType: 'products',
-      query: async () => (await client).searchProducts(),
-    },
-    {
-      id: 'inventory-stock-sync',
-      jobName: 'Inventory Stock Sync',
-      entityType: 'inventory',
-      query: async () => (await client).searchInventoryItems(),
-    },
-    {
       id: 'order-sync',
       jobName: 'Order Sync',
       entityType: 'orders',
       query: async () => (await client).searchOrders(),
     },
     {
-      id: 'shipment-sync',
-      jobName: 'Shipment Sync',
-      entityType: 'shipments',
-      query: async () => (await client).searchShipments(),
+      id: 'category-sync',
+      jobName: 'Category Sync',
+      entityType: 'categories',
+      query: async () => (await client).searchCategories(),
+    },
+    {
+      id: 'company-sync',
+      jobName: 'Company Sync',
+      entityType: 'companies',
+      query: async () => (await client).searchCompanies(),
+    },
+    {
+      id: 'customer-sync',
+      jobName: 'Customer Sync',
+      entityType: 'customers',
+      query: async () => (await client).searchCustomers(),
+    },
+    {
+      id: 'product-master-sync',
+      jobName: 'Product Master Sync',
+      entityType: 'products',
+      query: async () => (await client).searchProducts(),
+    },
+    {
+      id: 'attribute-sync',
+      jobName: 'Attribute Sync',
+      entityType: 'attributes',
+      query: async () => (await client).searchAttributes(),
+    },
+    {
+      id: 'inventory-source-sync',
+      jobName: 'Inventory Source Sync',
+      entityType: 'inventorySources',
+      query: async () => (await client).searchInventorySources(),
+    },
+    {
+      id: 'inventory-stock-sync',
+      jobName: 'Inventory Stock Sync',
+      entityType: 'inventorySourceItems',
+      query: async () => (await client).searchInventoryItems(),
     },
   ];
 

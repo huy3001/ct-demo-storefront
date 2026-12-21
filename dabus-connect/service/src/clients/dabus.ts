@@ -1,19 +1,23 @@
 import {
   Configuration,
+  AttributeRepositoryV1Api,
   AttributeRepositoryV1ApiFp,
+  CategoryRepositoryV1Api,
   CategoryRepositoryV1ApiFp,
+  CompanyRepositoryV1Api,
   CompanyRepositoryV1ApiFp,
+  CustomerRepositoryV1Api,
   CustomerRepositoryV1ApiFp,
+  InventorySourceRepositoryV1Api,
   OrderRepositoryV1ApiFp,
   ProductRepositoryV1ApiFp,
   Customer as DabusCustomer,
-  InventorySourceItemRepositoryV1Api,
   InventorySourceItemRepositoryV1ApiFp,
+  InventorySourceItemRepositoryV1Api,
   InventorySourceRepositoryV1ApiFp,
   Order,
   OrderRepositoryV1Api,
   ProductRepositoryV1Api,
-  ShipmentRepositoryV1Api,
 } from '../generated/dabus-client';
 import { logger } from '../utils/logger.utils';
 
@@ -37,18 +41,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function getRepositoryItems(response: unknown, field: string): unknown[] {
-  const body =
-    isRecord(response) && field in response
-      ? response
-      : isRecord(response)
-        ? response.data
-        : response;
-  const items = isRecord(body) ? body[field] : undefined;
-  if (!Array.isArray(items)) {
-    throw new DabusApiError(`Dabus response is missing a valid ${field} array`);
+function getRepositoryItems(
+  response: unknown,
+  fields: readonly string[]
+): unknown[] {
+  if (Array.isArray(response)) return response;
+  const bodies = isRecord(response)
+    ? [response, response.data, response.result]
+    : [response];
+  for (const body of bodies) {
+    if (Array.isArray(body)) return body;
+    if (!isRecord(body)) continue;
+    for (const field of fields) {
+      const items = body[field];
+      if (Array.isArray(items)) return items;
+    }
   }
-  return items;
+  throw new DabusApiError(
+    `Dabus response is missing a valid ${fields.join(' or ')} array`
+  );
 }
 
 function requiredString(value: unknown, field: string): string {
@@ -192,10 +203,14 @@ export class DabusApiError extends Error {
 
 export class DabusJobsClient {
   private token?: { value: string; expiresAt: number };
-  private readonly productsApi: ProductRepositoryV1Api;
-  private readonly inventoryApi: InventorySourceItemRepositoryV1Api;
   private readonly ordersApi: OrderRepositoryV1Api;
-  private readonly shipmentsApi: ShipmentRepositoryV1Api;
+  private readonly categoriesApi: CategoryRepositoryV1Api;
+  private readonly companiesApi: CompanyRepositoryV1Api;
+  private readonly customersApi: CustomerRepositoryV1Api;
+  private readonly productsApi: ProductRepositoryV1Api;
+  private readonly attributesApi: AttributeRepositoryV1Api;
+  private readonly inventorySourcesApi: InventorySourceRepositoryV1Api;
+  private readonly inventoryItemsApi: InventorySourceItemRepositoryV1Api;
 
   constructor(
     private readonly settings: DabusSettings,
@@ -203,22 +218,42 @@ export class DabusJobsClient {
   ) {
     const fetcher = this.createFetch();
     const configuration = new Configuration({ basePath: settings.baseUrl });
-    this.productsApi = new ProductRepositoryV1Api(
-      configuration,
-      settings.baseUrl,
-      fetcher as never
-    );
-    this.inventoryApi = new InventorySourceItemRepositoryV1Api(
-      configuration,
-      settings.baseUrl,
-      fetcher as never
-    );
     this.ordersApi = new OrderRepositoryV1Api(
       configuration,
       settings.baseUrl,
       fetcher as never
     );
-    this.shipmentsApi = new ShipmentRepositoryV1Api(
+    this.categoriesApi = new CategoryRepositoryV1Api(
+      configuration,
+      settings.baseUrl,
+      fetcher as never
+    );
+    this.companiesApi = new CompanyRepositoryV1Api(
+      configuration,
+      settings.baseUrl,
+      fetcher as never
+    );
+    this.customersApi = new CustomerRepositoryV1Api(
+      configuration,
+      settings.baseUrl,
+      fetcher as never
+    );
+    this.productsApi = new ProductRepositoryV1Api(
+      configuration,
+      settings.baseUrl,
+      fetcher as never
+    );
+    this.attributesApi = new AttributeRepositoryV1Api(
+      configuration,
+      settings.baseUrl,
+      fetcher as never
+    );
+    this.inventorySourcesApi = new InventorySourceRepositoryV1Api(
+      configuration,
+      settings.baseUrl,
+      fetcher as never
+    );
+    this.inventoryItemsApi = new InventorySourceItemRepositoryV1Api(
       configuration,
       settings.baseUrl,
       fetcher as never
@@ -329,21 +364,7 @@ export class DabusJobsClient {
           1,
           10
         ),
-        'products'
-      )
-    );
-  }
-
-  async searchInventoryItems(): Promise<unknown[]> {
-    return this.call(async () =>
-      getRepositoryItems(
-        await this.inventoryApi.inventorySourceItemRepositoryV1Search(
-          undefined,
-          undefined,
-          1,
-          10
-        ),
-        'inventorySourceItems'
+        ['products']
       )
     );
   }
@@ -357,21 +378,91 @@ export class DabusJobsClient {
           1,
           10
         ),
-        'orders'
+        ['orders']
       )
     );
   }
 
-  async searchShipments(): Promise<unknown[]> {
+  async searchCategories(): Promise<unknown[]> {
     return this.call(async () =>
       getRepositoryItems(
-        await this.shipmentsApi.shipmentRepositoryV1Search(
+        await this.categoriesApi.categoryRepositoryV1Search(
           undefined,
           undefined,
           1,
           10
         ),
-        'shipments'
+        ['categories']
+      )
+    );
+  }
+
+  async searchCompanies(): Promise<unknown[]> {
+    return this.call(async () =>
+      getRepositoryItems(
+        await this.companiesApi.companyRepositoryV1Search(
+          undefined,
+          undefined,
+          1,
+          10
+        ),
+        ['companies']
+      )
+    );
+  }
+
+  async searchCustomers(): Promise<unknown[]> {
+    return this.call(async () =>
+      getRepositoryItems(
+        await this.customersApi.customerRepositoryV1Search(
+          undefined,
+          undefined,
+          1,
+          10
+        ),
+        ['customers']
+      )
+    );
+  }
+
+  async searchAttributes(): Promise<unknown[]> {
+    return this.call(async () =>
+      getRepositoryItems(
+        await this.attributesApi.attributeRepositoryV1Search(
+          undefined,
+          undefined,
+          1,
+          10
+        ),
+        ['attributes']
+      )
+    );
+  }
+
+  async searchInventorySources(): Promise<unknown[]> {
+    return this.call(async () =>
+      getRepositoryItems(
+        await this.inventorySourcesApi.inventorySourceRepositoryV1Search(
+          undefined,
+          undefined,
+          1,
+          10
+        ),
+        ['inventorySources', 'inventory_sources']
+      )
+    );
+  }
+
+  async searchInventoryItems(): Promise<unknown[]> {
+    return this.call(async () =>
+      getRepositoryItems(
+        await this.inventoryItemsApi.inventorySourceItemRepositoryV1Search(
+          undefined,
+          undefined,
+          1,
+          10
+        ),
+        ['inventorySourceItems', 'inventory_source_items']
       )
     );
   }

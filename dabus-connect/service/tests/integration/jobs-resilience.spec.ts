@@ -44,7 +44,7 @@ describe('jobs endpoint resilience', () => {
     },
     message: string
   ) {
-    expect(body.pastJobs).toHaveLength(4);
+    expect(body.pastJobs).toHaveLength(8);
     for (const job of body.pastJobs) {
       expect(job).toMatchObject({
         status: 'FAILED',
@@ -54,9 +54,14 @@ describe('jobs endpoint resilience', () => {
       });
     }
     expect(body.upcomingJobs.map((job) => job.id)).toEqual([
-      'inventory-stock-sync',
+      'order-sync',
+      'category-sync',
+      'company-sync',
+      'customer-sync',
       'product-master-sync',
-      'shipment-sync',
+      'attribute-sync',
+      'inventory-source-sync',
+      'inventory-stock-sync',
     ]);
   }
 
@@ -91,42 +96,64 @@ describe('jobs endpoint resilience', () => {
     );
     const response = await request(app).get('/service/api/dabus/jobs');
     expect(response.status).toBe(200);
-    expect(response.body.pastJobs).toHaveLength(4);
+    expect(response.body.pastJobs).toHaveLength(8);
     expect(response.body.pastJobs).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({
-          entityType: 'products',
-          status: 'FAILED',
-          errorMessage: expect.stringContaining('products array'),
-        }),
-        expect.objectContaining({
-          entityType: 'inventory',
-          status: 'FAILED',
-          errorMessage: expect.stringContaining('inventorySourceItems array'),
-        }),
         expect.objectContaining({
           entityType: 'orders',
           status: 'FAILED',
           errorMessage: expect.stringContaining('orders array'),
         }),
         expect.objectContaining({
-          entityType: 'shipments',
+          entityType: 'categories',
           status: 'FAILED',
-          errorMessage: expect.stringContaining('shipments array'),
+          errorMessage: expect.stringContaining('categories array'),
+        }),
+        expect.objectContaining({
+          entityType: 'companies',
+          status: 'FAILED',
+          errorMessage: expect.stringContaining('companies array'),
+        }),
+        expect.objectContaining({
+          entityType: 'customers',
+          status: 'FAILED',
+          errorMessage: expect.stringContaining('customers array'),
+        }),
+        expect.objectContaining({
+          entityType: 'products',
+          status: 'FAILED',
+          errorMessage: expect.stringContaining('products array'),
+        }),
+        expect.objectContaining({
+          entityType: 'attributes',
+          status: 'FAILED',
+          errorMessage: expect.stringContaining('attributes array'),
+        }),
+        expect.objectContaining({
+          entityType: 'inventorySources',
+          status: 'FAILED',
+          errorMessage: expect.stringContaining('inventorySources'),
+        }),
+        expect.objectContaining({
+          entityType: 'inventorySourceItems',
+          status: 'FAILED',
+          errorMessage: expect.stringContaining('inventorySourceItems'),
         }),
       ])
     );
-    expect(response.body.upcomingJobs).toHaveLength(3);
+    expect(response.body.upcomingJobs).toHaveLength(8);
   });
 
   it('handles direct and data-wrapped bodies while isolating a malformed repository', async () => {
     const bodies: Record<string, unknown> = {
-      '/products': { products: [{ updated_at: '2026-11-20T12:00:00Z' }] },
-      '/inventory-source/items': { data: { inventory_source_items: [] } },
       '/orders': { orders: null },
-      '/shipments': {
-        data: { shipments: [{ created_at: '2026-11-20T11:00:00Z' }] },
-      },
+      '/categories': { categories: [] },
+      '/companies': { data: { companies: [] } },
+      '/customers': { data: { customers: [] } },
+      '/products': { products: [{ updated_at: '2026-11-20T12:00:00Z' }] },
+      '/attributes': { attributes: [] },
+      '/inventory-sources': { data: { inventory_sources: [] } },
+      '/inventory-source/items': { data: { inventory_source_items: [] } },
     };
     const fetcher = jest
       .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
@@ -149,29 +176,44 @@ describe('jobs endpoint resilience', () => {
     expect(response.status).toBe(200);
     expect(response.body.pastJobs).toEqual([
       expect.objectContaining({
-        entityType: 'products',
-        status: 'SUCCESS',
-        recordsObserved: 1,
-        lastRunAt: '2026-11-20T12:00:00.000Z',
-      }),
-      expect.objectContaining({
-        entityType: 'inventory',
-        status: 'NO_DATA',
-        recordsObserved: 0,
-      }),
-      expect.objectContaining({
         entityType: 'orders',
         status: 'FAILED',
         lastRunAt: null,
         recordsObserved: 0,
       }),
       expect.objectContaining({
-        entityType: 'shipments',
+        entityType: 'categories',
+        status: 'NO_DATA',
+        recordsObserved: 0,
+      }),
+      expect.objectContaining({
+        entityType: 'companies',
+        status: 'NO_DATA',
+      }),
+      expect.objectContaining({
+        entityType: 'customers',
+        status: 'NO_DATA',
+      }),
+      expect.objectContaining({
+        entityType: 'products',
         status: 'SUCCESS',
         recordsObserved: 1,
-        lastRunAt: '2026-11-20T11:00:00.000Z',
+        lastRunAt: '2026-11-20T12:00:00.000Z',
+      }),
+      expect.objectContaining({
+        entityType: 'attributes',
+        status: 'NO_DATA',
+      }),
+      expect.objectContaining({
+        entityType: 'inventorySources',
+        status: 'NO_DATA',
+      }),
+      expect.objectContaining({
+        entityType: 'inventorySourceItems',
+        status: 'NO_DATA',
       }),
     ]);
+    expect(fetcher).toHaveBeenCalledTimes(8);
   });
 
   it.each([
