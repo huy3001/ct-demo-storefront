@@ -54,4 +54,25 @@ describe('Change notification routing', () => {
       })
     ).toBeUndefined();
   });
+
+  it.each(['order', 'business-unit', 'customer', 'product', 'inventory-entry'])(
+    'accepts Message notifications for %s',
+    (typeId) => {
+      expect(parseSyncMessage({
+        notificationType: 'Message',
+        type: 'SomeMessage',
+        resource: { typeId, id: `${typeId}-1` },
+      })).toMatchObject({
+        notificationType: 'Message',
+        resource: { typeId, id: `${typeId}-1` },
+      });
+    }
+  );
+
+  it('rejects untyped Message notifications for change-only resources', () => {
+    expect(parseSyncMessage({
+      notificationType: 'Message',
+      resource: { typeId: 'product-type', id: 'type-1' },
+    })).toBeUndefined();
+  });
 });

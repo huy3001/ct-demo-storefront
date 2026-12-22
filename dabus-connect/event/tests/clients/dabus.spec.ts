@@ -61,6 +61,15 @@ describe('Dabus client', () => {
     await expect(new DabusClient(settings, impl).createOrder(order)).resolves.toBeUndefined();
   });
 
+  it('includes the Dabus response body in HTTP errors', async () => {
+    const { impl } = fakeFetch((url) => {
+      if (url.endsWith('/token')) return json(200, { access_token: 't' });
+      return new Response('{"detail":"invalid SKU"}', { status: 422 });
+    });
+    await expect(new DabusClient(settings, impl).findOrder('order-1'))
+      .rejects.toThrow('Dabus request failed: 422: {"detail":"invalid SKU"}');
+  });
+
   it('marks 5xx and 429 retryable but 4xx permanent', async () => {
     expect(new DabusApiError('x', 503).retryable).toBe(true);
     expect(new DabusApiError('x', 429).retryable).toBe(true);

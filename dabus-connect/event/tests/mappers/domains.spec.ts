@@ -24,9 +24,11 @@ describe('outbound domain mappers', () => {
 
   it('maps Customer', () => {
     expect(mapCustomer({
-      id: 'c-1', email: 'j@e.test', firstName: 'Jane', lastName: 'Doe',
+      id: 'c-1', key: 'customer-key', email: 'j@e.test',
+      firstName: 'Jane', lastName: 'Doe',
     } as never)).toEqual({
-      identifier: 'c-1', email: 'j@e.test', firstName: 'Jane', lastName: 'Doe',
+      identifier: 'customer-key', email: 'j@e.test',
+      firstName: 'Jane', lastName: 'Doe',
     });
   });
 
@@ -34,6 +36,7 @@ describe('outbound domain mappers', () => {
     expect(mapProduct({
       id: 'p-1',
       masterData: {
+        published: true,
         staged: { name: {}, masterVariant: {} },
         current: {
           name: { 'en-US': 'Product' },
@@ -45,6 +48,28 @@ describe('outbound domain mappers', () => {
       },
     } as never)).toEqual({
       sku: 'SKU-1', name: 'Product', price: 12.99, currency: 'USD',
+    });
+  });
+
+  it('maps unpublished Product data and falls back to the Product key', () => {
+    expect(mapProduct({
+      id: 'p-2',
+      key: 'product-key',
+      masterData: {
+        published: false,
+        current: { name: {}, masterVariant: {} },
+        staged: {
+          name: { 'en-US': 'Draft Product' },
+          masterVariant: {
+            prices: [{ value: { centAmount: 500, currencyCode: 'USD' } }],
+          },
+        },
+      },
+    } as never)).toEqual({
+      sku: 'product-key',
+      name: 'Draft Product',
+      price: 5,
+      currency: 'USD',
     });
   });
 

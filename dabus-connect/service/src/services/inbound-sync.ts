@@ -7,6 +7,7 @@ import type {
   FieldDefinition,
   InventoryEntryUpdateAction,
   OrderUpdateAction,
+  Product,
   ProductTypeUpdateAction,
   ProductUpdateAction,
 } from '@commercetools/platform-sdk';
@@ -308,13 +309,22 @@ async function resolveProductType(apiRoot: ByProjectKeyRequestBuilder, body: Inp
   if (typeof body.product_type_key === 'string' && body.product_type_key.trim()) {
     return apiRoot.productTypes().withKey({ key: body.product_type_key.trim() }).get().execute().then((r) => r.body);
   }
-  const configured = process.env.CTP_DEFAULT_PRODUCT_TYPE_KEY;
-  if (configured) {
-    return apiRoot.productTypes().withKey({ key: configured }).get().execute().then((r) => r.body);
-  }
-  const result = await apiRoot.productTypes().get({ queryArgs: { limit: 1 } }).execute();
-  if (!result.body.results[0]) throw new CustomError(400, 'No Product Type exists in the project');
-  return result.body.results[0];
+  const key = process.env.CTP_DEFAULT_PRODUCT_TYPE_KEY || 'generic-product';
+  const configuredProductType = await getOptional(() =>
+    apiRoot.productTypes().withKey({ key }).get().execute()
+  );
+  if (configuredProductType) return configuredProductType;
+
+  const result = await apiRoot
+    .productTypes()
+    .get({ queryArgs: { limit: 10 } })
+    .execute();
+  const productType =
+    result.body.results.find((candidate) =>
+      (candidate.attributes ?? []).every((attribute) => !attribute.isRequired)
+    ) ?? result.body.results[0];
+  if (!productType) throw new CustomError(400, 'No Product Type exists in the project');
+  return productType;
 }
 
 async function upsertProduct(apiRoot: ByProjectKeyRequestBuilder, body: Input) {
@@ -424,7 +434,9 @@ async function upsertInventorySource(apiRoot: ByProjectKeyRequestBuilder, body: 
 }
 
 async function upsertInventoryItem(apiRoot: ByProjectKeyRequestBuilder, body: Input) {
-  const draft = mapDabusInventoryItemToCtDraft(body, '');
+  const requestedSku = String(body.sku ?? '');
+  const sku = await resolveInventorySku(apiRoot, requestedSku);
+  const draft = mapDabusInventoryItemToCtDraft({ ...body, sku }, '');
   const current = await getOptional(() =>
     apiRoot.inventory().withKey({ key: draft.key! }).get().execute()
   );
@@ -452,6 +464,40 @@ async function upsertInventoryItem(apiRoot: ByProjectKeyRequestBuilder, body: In
     }
   );
   return { outcome: 'updated' as const, resource };
+}
+
+function productVariantSkus(product: Product): string[] {
+  const data = [product.masterData.current, product.masterData.staged];
+  return data.flatMap((catalogData) => [
+    catalogData.masterVariant.sku,
+    ...catalogData.variants.flatMap((variant) => variant.sku ? [variant.sku] : []),
+  ].filter((value): value is string => Boolean(value)));
+}
+
+async function resolveInventorySku(
+  apiRoot: ByProjectKeyRequestBuilder,
+  sku: string
+): Promise<string> {
+  if (!sku.trim()) return sku;
+  const escapedSku = escapedPredicateValue(sku);
+  const exact = await apiRoot.products().get({
+    queryArgs: {
+      where: `masterData(current(masterVariant(sku = "${escapedSku}"))) or masterData(current(variants(sku = "${escapedSku}"))) or masterData(staged(masterVariant(sku = "${escapedSku}"))) or masterData(staged(variants(sku = "${escapedSku}")))`,
+      limit: 1,
+    },
+  }).execute();
+  const exactSku = exact.body.results
+    .flatMap(productVariantSkus)
+    .find((candidate) => candidate === sku);
+  if (exactSku) return exactSku;
+
+  const candidates = await apiRoot.products().get({
+    queryArgs: { limit: 100 },
+  }).execute();
+  const normalizedSku = sku.toLocaleLowerCase();
+  return candidates.body.results
+    .flatMap(productVariantSkus)
+    .find((candidate) => candidate.toLocaleLowerCase() === normalizedSku) ?? sku;
 }
 
 async function upsertOrder(apiRoot: ByProjectKeyRequestBuilder, body: Input) {

@@ -61,6 +61,27 @@ export const post = async (request: Request, response: Response) => {
     );
   }
 
+  const notificationType =
+    typeof data === 'object' &&
+    data !== null &&
+    'notificationType' in data &&
+    typeof data.notificationType === 'string'
+      ? data.notificationType
+      : 'unknown';
+  const resourceTypeId =
+    typeof data === 'object' &&
+    data !== null &&
+    'resource' in data &&
+    typeof data.resource === 'object' &&
+    data.resource !== null &&
+    'typeId' in data.resource &&
+    typeof data.resource.typeId === 'string'
+      ? data.resource.typeId
+      : 'unknown';
+  logger.info(
+    `Incoming commercetools notification: notificationType=${notificationType} resource.typeId=${resourceTypeId}`
+  );
+
   const message = parseSyncMessage(data);
   if (!message) {
     // Includes the ResourceCreated notification sent when the subscription is created.

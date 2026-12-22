@@ -100,6 +100,13 @@ describe('inbound commercetools upserts', () => {
 
   it('creates a product using a resolved Product Type', async () => {
     const post = created();
+    const withKey = jest.fn(() => ({
+      get: () => ({
+        execute: jest.fn().mockResolvedValue({
+          body: { id: 'generic-type', attributes: [] },
+        }),
+      }),
+    }));
     await upsertInbound({
       products: () => ({
         get: () => ({
@@ -108,31 +115,34 @@ describe('inbound commercetools upserts', () => {
         post,
       }),
       productTypes: () => ({
-        get: () => ({
-          execute: jest.fn().mockResolvedValue({
-            body: { results: [{ id: 'type-1', attributes: [] }] },
-          }),
-        }),
+        withKey,
       }),
     } as never, {
       sku: 'SKU-1', name: 'Product', price: 12.5,
     }, 'product');
     expect(post).toHaveBeenCalled();
+    expect(withKey).toHaveBeenCalledWith({ key: 'generic-product' });
+    expect(post.mock.calls[0][0].body).toMatchObject({
+      productType: { id: 'generic-type' },
+    });
   });
 
   it('adds an attribute to the Product Type', async () => {
     const post = created();
+    const withKey = jest.fn(() => ({
+      get: () => ({
+        execute: jest.fn().mockResolvedValue({
+          body: { id: 'generic-type', version: 1, attributes: [] },
+        }),
+      }),
+    }));
     await upsertInbound({
       productTypes: () => ({
-        get: () => ({
-          execute: jest.fn().mockResolvedValue({
-            body: { results: [{ id: 'type-1', version: 1, attributes: [] }] },
-          }),
-        }),
+        withKey,
         withId: () => ({
           get: () => ({
             execute: jest.fn().mockResolvedValue({
-              body: { id: 'type-1', version: 1, attributes: [] },
+              body: { id: 'generic-type', version: 1, attributes: [] },
             }),
           }),
           post,
@@ -141,6 +151,37 @@ describe('inbound commercetools upserts', () => {
     } as never, { code: 'color', label: 'Color', type: 'text' }, 'attribute');
     expect(post.mock.calls[0][0].body.actions![0].action)
       .toBe('addAttributeDefinition');
+    expect(withKey).toHaveBeenCalledWith({ key: 'generic-product' });
+  });
+
+  it('falls back to a Product Type without required attributes', async () => {
+    const post = created();
+    const list = jest.fn().mockResolvedValue({
+      body: {
+        results: [
+          { id: 'required-type', attributes: [{ name: 'color', isRequired: true }] },
+          { id: 'generic-type', attributes: [{ name: 'description', isRequired: false }] },
+        ],
+      },
+    });
+    await upsertInbound({
+      products: () => ({
+        get: () => ({
+          execute: jest.fn().mockResolvedValue({ body: { results: [] } }),
+        }),
+        post,
+      }),
+      productTypes: () => ({
+        withKey: () => ({ get: () => ({ execute: missing }) }),
+        get: () => ({ execute: list }),
+      }),
+    } as never, {
+      sku: 'SKU-2', name: 'Product', price: 10,
+    }, 'product');
+    expect(list).toHaveBeenCalled();
+    expect(post.mock.calls[0][0].body).toMatchObject({
+      productType: { id: 'generic-type' },
+    });
   });
 
   it('creates an inventory source with sync metadata', async () => {
@@ -159,6 +200,11 @@ describe('inbound commercetools upserts', () => {
   it('creates an inventory item with sync metadata', async () => {
     const post = created();
     await upsertInbound({
+      products: () => ({
+        get: () => ({
+          execute: jest.fn().mockResolvedValue({ body: { results: [] } }),
+        }),
+      }),
       inventory: () => ({
         withKey: () => ({ get: () => ({ execute: missing }) }),
         post,
@@ -167,6 +213,41 @@ describe('inbound commercetools upserts', () => {
       sku: 'SKU-1', source_code: 'warehouse', quantity: 3,
     }, 'inventory-item');
     expect(post.mock.calls[0][0].body.quantityOnStock).toBe(3);
+  });
+
+  it('uses the existing variant SKU casing for inventory entries', async () => {
+    const post = created();
+    const productGet = jest.fn()
+      .mockResolvedValueOnce({ body: { results: [] } })
+      .mockResolvedValueOnce({
+        body: {
+          results: [{
+            masterData: {
+              current: {
+                masterVariant: { sku: 'SKU-002' },
+                variants: [],
+              },
+              staged: {
+                masterVariant: { sku: 'SKU-002' },
+                variants: [],
+              },
+            },
+          }],
+        },
+      });
+    await upsertInbound({
+      products: () => ({
+        get: () => ({ execute: productGet }),
+      }),
+      inventory: () => ({
+        withKey: () => ({ get: () => ({ execute: missing }) }),
+        post,
+      }),
+    } as never, {
+      sku: 'sku-002', source_code: 'warehouse', quantity: 3,
+    }, 'inventory-item');
+    expect(post.mock.calls[0][0].body.sku).toBe('SKU-002');
+    expect(post.mock.calls[0][0].body.key).toBe('SKU-002-warehouse');
   });
 
   it('imports an order with sync metadata', async () => {

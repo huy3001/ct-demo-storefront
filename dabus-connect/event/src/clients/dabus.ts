@@ -22,10 +22,12 @@ import { logger } from '../utils/logger.utils';
 export class DabusApiError extends Error {
   constructor(
     message: string,
-    readonly status?: number
+    readonly status?: number,
+    readonly responseBody?: string
   ) {
-    super(message);
+    super(responseBody ? `${message}: ${responseBody}` : message);
     this.name = 'DabusApiError';
+    logger.error(this.message);
   }
 
   /** Network failures, 408, 429 and 5xx can succeed on a later attempt. */
@@ -215,9 +217,11 @@ export class DabusClient {
       throw new DabusApiError(`Dabus token request failed: ${String(error)}`);
     }
     if (!response.ok) {
+      const responseBody = await response.text();
       throw new DabusApiError(
         `Dabus token request failed: ${response.status}`,
-        response.status
+        response.status,
+        responseBody
       );
     }
     const token: unknown = await response.json();
@@ -238,9 +242,11 @@ export class DabusClient {
     } catch (error) {
       if (error instanceof DabusApiError) throw error;
       if (error instanceof Response) {
+        const responseBody = await error.text();
         throw new DabusApiError(
           `Dabus request failed: ${error.status}`,
-          error.status
+          error.status,
+          responseBody
         );
       }
       throw error;

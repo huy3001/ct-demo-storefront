@@ -4,8 +4,8 @@ import type { Attribute } from '../generated/dabus-client';
 export function mapAttribute(attribute: AttributeDefinition): Attribute {
   return {
     code: attribute.name,
-    label: attribute.label['en-US'],
-    type: attribute.type.name,
+    label: attribute.label?.['en-US'] || attribute.name,
+    type: attribute.type?.name || 'text',
     options: [],
   };
 }

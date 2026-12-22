@@ -19,11 +19,19 @@ const SUPPORTED_TYPES = new Set([
   'channel',
   'inventory-entry',
 ]);
+const MESSAGE_TYPES = new Set([
+  'order',
+  'business-unit',
+  'customer',
+  'product',
+  'inventory-entry',
+]);
+const CHANGE_TYPES = new Set(['category', 'channel', 'product-type']);
 
 export interface SyncMessage {
   resource: { typeId: string; id: string };
   type?: string;
-  notificationType?: 'ResourceCreated' | 'ResourceUpdated';
+  notificationType: 'Message' | 'ResourceCreated' | 'ResourceUpdated';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -45,16 +53,14 @@ export function parseSyncMessage(data: unknown): SyncMessage | undefined {
   const isChangeNotification =
     notificationType === 'ResourceCreated' ||
     notificationType === 'ResourceUpdated';
-  if (
-    isChangeNotification &&
-    !['category', 'channel', 'product-type'].includes(typeId)
-  ) {
+  const isMessage = notificationType === 'Message' && MESSAGE_TYPES.has(typeId);
+  if (!(isMessage || (isChangeNotification && CHANGE_TYPES.has(typeId)))) {
     return undefined;
   }
   return {
     resource: { typeId, id },
+    notificationType,
     ...(typeof data.type === 'string' ? { type: data.type } : {}),
-    ...(isChangeNotification ? { notificationType } : {}),
   };
 }
 
