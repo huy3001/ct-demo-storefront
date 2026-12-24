@@ -16,7 +16,9 @@ import {
   OrderRepositoryV1Api,
   Product,
   ProductRepositoryV1Api,
+  ShipmentRepositoryV1Api,
 } from '../generated/dabus-client';
+import type { DabusShipment } from '../mappers/shipmentMapper';
 import { logger } from '../utils/logger.utils';
 
 export class DabusApiError extends Error {
@@ -170,6 +172,7 @@ export class DabusClient {
   private readonly attributes: AttributeRepositoryV1Api;
   private readonly inventorySources: InventorySourceRepositoryV1Api;
   private readonly inventoryItems: InventorySourceItemRepositoryV1Api;
+  private readonly shipments: ShipmentRepositoryV1Api;
 
   constructor(
     private readonly settings: DabusSettings,
@@ -189,6 +192,7 @@ export class DabusClient {
     this.attributes = new AttributeRepositoryV1Api(configuration, settings.baseUrl, fetcher);
     this.inventorySources = new InventorySourceRepositoryV1Api(configuration, settings.baseUrl, fetcher);
     this.inventoryItems = new InventorySourceItemRepositoryV1Api(configuration, settings.baseUrl, fetcher);
+    this.shipments = new ShipmentRepositoryV1Api(configuration, settings.baseUrl, fetcher);
   }
 
   private async accessToken(): Promise<string> {
@@ -285,6 +289,62 @@ export class DabusClient {
     await this.call(() =>
       this.api.orderRepositoryV1Update(order, order.orderNumber)
     );
+  }
+
+  async findShipment(trackingNumber: string): Promise<unknown | undefined> {
+    try {
+      return await this.call(() =>
+        this.shipments.shipmentRepositoryV1Get(trackingNumber)
+      );
+    } catch (error) {
+      if (error instanceof DabusApiError && error.status === 404) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
+  private async writeShipment(
+    method: 'POST' | 'PUT',
+    shipment: DabusShipment
+  ): Promise<void> {
+    const fetcher = createDabusFetch(this.fetchImpl, () => this.accessToken());
+    const response = await fetcher(
+      method === 'POST'
+        ? `${this.settings.baseUrl}/shipment`
+        : `${this.settings.baseUrl}/shipment/${encodeURIComponent(
+            shipment.tracking_number
+          )}`,
+      {
+        method,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(shipment),
+      }
+    );
+    if (!response.ok) {
+      const responseBody = await response.text();
+      throw new DabusApiError(
+        `Dabus shipment request failed: ${response.status}`,
+        response.status,
+        responseBody
+      );
+    }
+  }
+
+  async createShipment(shipment: DabusShipment): Promise<void> {
+    await this.writeShipment('POST', shipment);
+  }
+
+  async updateShipment(shipment: DabusShipment): Promise<void> {
+    await this.writeShipment('PUT', shipment);
+  }
+
+  async upsertShipment(shipment: DabusShipment): Promise<void> {
+    if (await this.findShipment(shipment.tracking_number)) {
+      await this.updateShipment(shipment);
+    } else {
+      await this.createShipment(shipment);
+    }
   }
 
   private async upsert<T>(

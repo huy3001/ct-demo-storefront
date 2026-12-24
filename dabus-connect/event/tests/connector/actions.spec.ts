@@ -71,6 +71,13 @@ describe('createOrderSubscription', () => {
           authenticationMode: 'IAM',
         },
         messages: expect.arrayContaining([
+          expect.objectContaining({
+            resourceTypeId: 'order',
+            types: expect.arrayContaining([
+              'DeliveryAdded',
+              'ParcelAddedToDelivery',
+            ]),
+          }),
           expect.objectContaining({ resourceTypeId: 'business-unit' }),
           expect.objectContaining({ resourceTypeId: 'customer' }),
           expect.objectContaining({ resourceTypeId: 'product' }),

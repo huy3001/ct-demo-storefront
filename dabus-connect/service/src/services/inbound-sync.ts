@@ -25,6 +25,10 @@ import {
   mapDabusOrderToCtDraft,
   mapDabusProductToCtDraft,
 } from '../mappers/creation.mapper';
+import {
+  mapDabusShipmentToOrderActions,
+  type DabusShipment,
+} from '../mappers/shipmentMapper';
 
 export const CUSTOM_TYPE_KEY = 'dabus-sync-metadata';
 const FIELDS = {
@@ -40,7 +44,8 @@ export type InboundEntity =
   | 'product'
   | 'attribute'
   | 'inventory-source'
-  | 'inventory-item';
+  | 'inventory-item'
+  | 'shipment';
 
 type Input = Record<string, unknown>;
 type Custom = { type: { id: string }; fields?: Record<string, unknown> };
@@ -114,11 +119,18 @@ export function detectInboundEntity(body: unknown): InboundEntity {
       'inventory-source': 'inventory-source',
       'inventory-item': 'inventory-item',
       'inventory-entry': 'inventory-item',
+      shipment: 'shipment',
     };
     if (aliases[normalized]) return aliases[normalized];
     if (body.entity !== undefined) {
       throw new CustomError(400, `Unsupported webhook entity "${explicit}"`);
     }
+  }
+  if (
+    typeof body.order_number === 'string' &&
+    typeof body.tracking_number === 'string'
+  ) {
+    return 'shipment';
   }
   if (typeof body.order_number === 'string') return 'order';
   if (
@@ -528,6 +540,96 @@ async function upsertOrder(apiRoot: ByProjectKeyRequestBuilder, body: Input) {
   return { outcome: 'updated' as const, resource };
 }
 
+function shipmentPayload(body: Input): DabusShipment {
+  const orderNumber =
+    typeof body.order_number === 'string' ? body.order_number.trim() : '';
+  const trackingNumber =
+    typeof body.tracking_number === 'string'
+      ? body.tracking_number.trim()
+      : '';
+  if (!orderNumber || !trackingNumber) {
+    throw new CustomError(
+      400,
+      'Shipment requires order_number and tracking_number'
+    );
+  }
+  const items = body.items;
+  if (
+    items !== undefined &&
+    (!Array.isArray(items) ||
+      items.some(
+        (item) =>
+          !isRecord(item) ||
+          typeof item.sku !== 'string' ||
+          typeof item.qty !== 'number'
+      ))
+  ) {
+    throw new CustomError(400, 'Shipment items must contain sku and qty');
+  }
+  return {
+    order_number: orderNumber,
+    tracking_number: trackingNumber,
+    ...(typeof body.carrier === 'string' ? { carrier: body.carrier } : {}),
+    ...(typeof body.status === 'string' ? { status: body.status } : {}),
+    ...(Array.isArray(items)
+      ? {
+          items: items as Array<{ sku: string; qty: number }>,
+        }
+      : {}),
+  };
+}
+
+async function upsertShipment(apiRoot: ByProjectKeyRequestBuilder, body: Input) {
+  const shipment = shipmentPayload(body);
+  const current = await getOptional(() =>
+    apiRoot
+      .orders()
+      .withOrderNumber({ orderNumber: shipment.order_number })
+      .get()
+      .execute()
+  );
+  if (!current) {
+    throw new CustomError(
+      404,
+      `Order "${shipment.order_number}" was not found`
+    );
+  }
+
+  const resource = await retryUpdate(
+    () =>
+      apiRoot
+        .orders()
+        .withId({ ID: current.id })
+        .get()
+        .execute()
+        .then((response) => response.body),
+    async (latest) => {
+      const mapped = mapDabusShipmentToOrderActions(latest, shipment);
+      if (mapped.action === 'unchanged') return latest;
+      const actions: OrderUpdateAction[] = [
+        ...mapped.actions.slice(0, 2),
+        ...(await metadataActions(apiRoot, latest.custom as Custom | undefined)),
+      ];
+      return apiRoot
+        .orders()
+        .withId({ ID: latest.id })
+        .post({
+          body: { version: latest.version, actions },
+        })
+        .execute()
+        .then((response) => response.body);
+    }
+  );
+  const mapping = mapDabusShipmentToOrderActions(resource, shipment);
+  return {
+    outcome:
+      mapping.action === 'unchanged' && resource.version === current.version
+        ? ('unchanged' as const)
+        : ('created' as const),
+    resource,
+  };
+}
+
 export async function upsertInbound(
   apiRoot: ByProjectKeyRequestBuilder,
   body: unknown,
@@ -559,6 +661,9 @@ export async function upsertInbound(
       break;
     case 'inventory-item':
       result = await upsertInventoryItem(apiRoot, body);
+      break;
+    case 'shipment':
+      result = await upsertShipment(apiRoot, body);
       break;
   }
   return { entity, ...result };

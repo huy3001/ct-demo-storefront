@@ -31,6 +31,7 @@ const ENDPOINT_ENTITY: Record<string, InboundEntity> = {
   Attribute: 'attribute',
   'Inventory Source': 'inventory-source',
   'Inventory Item': 'inventory-item',
+  Shipment: 'shipment',
 };
 
 /** POST /service/webhooks/dabus */
@@ -77,8 +78,30 @@ export const simulate = async (request: Request, response: Response) => {
     if (entity === 'inventory-item' && !payload.source_code && identifier) {
       payload.source_code = identifier;
     }
+    if (entity === 'shipment' && !payload.tracking_number && identifier) {
+      payload.tracking_number = identifier;
+    }
     try {
       const result = await upsertInbound(createApiRoot(), payload, entity);
+      if (entity === 'shipment') {
+        const trackingNumber =
+          typeof payload.tracking_number === 'string'
+            ? payload.tracking_number
+            : identifier;
+        const isCreate = raw.command === 'Create Shipment';
+        response.status(200).json({
+          status: 200,
+          endpoint,
+          command: raw.command,
+          identifier: trackingNumber,
+          outcome: isCreate ? 'created' : 'updated',
+          message: isCreate
+            ? 'Delivery and Parcel added to Order in commercetools'
+            : `Shipment ${result.outcome} in commercetools`,
+          updatedEntity: result.resource,
+        });
+        return;
+      }
       response.status(200).json({
         status: 200,
         endpoint,
@@ -89,6 +112,7 @@ export const simulate = async (request: Request, response: Response) => {
           payload.code ||
           payload.email ||
           payload.sku ||
+          payload.tracking_number ||
           null,
         outcome: result.outcome,
         message: `${endpoint} ${result.outcome} in commercetools`,

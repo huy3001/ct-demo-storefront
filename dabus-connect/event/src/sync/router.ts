@@ -8,6 +8,8 @@ import { syncAttributes } from './attribute-sync';
 import { syncInventorySource } from './inventory-source-sync';
 import { syncInventoryEntry } from './inventory-entry-sync';
 import type { OutboundDependencies } from './outbound-common';
+import { syncShipment } from './shipment-sync';
+import type { Delivery, Parcel } from '@commercetools/platform-sdk';
 
 const SUPPORTED_TYPES = new Set([
   'order',
@@ -32,6 +34,8 @@ export interface SyncMessage {
   resource: { typeId: string; id: string };
   type?: string;
   notificationType: 'Message' | 'ResourceCreated' | 'ResourceUpdated';
+  delivery?: Delivery;
+  parcel?: Parcel;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -61,6 +65,12 @@ export function parseSyncMessage(data: unknown): SyncMessage | undefined {
     resource: { typeId, id },
     notificationType,
     ...(typeof data.type === 'string' ? { type: data.type } : {}),
+    ...(isRecord(data.delivery)
+      ? { delivery: data.delivery as unknown as Delivery }
+      : {}),
+    ...(isRecord(data.parcel)
+      ? { parcel: data.parcel as unknown as Parcel }
+      : {}),
   };
 }
 
@@ -72,6 +82,20 @@ export async function routeSync(
   const { typeId, id } = message.resource;
   switch (typeId) {
     case 'order':
+      if (
+        message.type === 'DeliveryAdded' ||
+        message.type === 'ParcelAddedToDelivery'
+      ) {
+        return syncShipment(
+          {
+            type: message.type,
+            orderId: id,
+            delivery: message.delivery,
+            parcel: message.parcel,
+          },
+          dependencies
+        );
+      }
       return syncOrder(
         {
           type:

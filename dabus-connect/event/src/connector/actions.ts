@@ -119,7 +119,12 @@ async function deleteOrderSubscription(
 const SYNC_MESSAGES = [
   {
     resourceTypeId: 'order',
-    types: ['OrderCreated', 'OrderStateChanged'],
+    types: [
+      'OrderCreated',
+      'OrderStateChanged',
+      'DeliveryAdded',
+      'ParcelAddedToDelivery',
+    ],
   },
   {
     resourceTypeId: 'business-unit',

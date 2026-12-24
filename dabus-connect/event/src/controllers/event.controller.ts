@@ -91,7 +91,12 @@ export const post = async (request: Request, response: Response) => {
   }
 
   const orderOrigin = process.env.DABUS_ORDER_ORIGIN;
-  if (message.resource.typeId === 'order' && !orderOrigin) {
+  if (
+    message.resource.typeId === 'order' &&
+    (message.type === 'OrderCreated' ||
+      message.type === 'OrderStateChanged') &&
+    !orderOrigin
+  ) {
     throw new CustomError(500, 'DABUS_ORDER_ORIGIN is not configured');
   }
 
