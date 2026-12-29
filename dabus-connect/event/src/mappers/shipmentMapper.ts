@@ -10,12 +10,14 @@ export interface DabusShipment {
 
 export function mapOrderDeliveryToShipment(
   order: Order,
-  delivery: Delivery
-): DabusShipment | undefined {
-  const trackingData = delivery.parcels[0]?.trackingData;
-  const trackingNumber = trackingData?.trackingId?.trim();
-  if (!trackingNumber) return undefined;
-  const carrier = trackingData?.carrier?.trim() || 'Dabus';
+  delivery: Delivery,
+  parcel = delivery.parcels[delivery.parcels.length - 1]
+): DabusShipment {
+  const trackingNumber =
+    parcel?.trackingData?.trackingId?.trim() ||
+    delivery.key?.trim() ||
+    delivery.id;
+  const carrier = parcel?.trackingData?.carrier?.trim() || 'Standard';
 
   const items = delivery.items.map((deliveryItem) => {
     const lineItem = order.lineItems.find(
@@ -34,7 +36,7 @@ export function mapOrderDeliveryToShipment(
     order_number: order.orderNumber ?? order.id,
     tracking_number: trackingNumber,
     carrier,
-    status: order.shipmentState ?? 'Pending',
+    status: 'shipped',
     items,
   };
 }

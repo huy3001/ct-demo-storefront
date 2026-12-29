@@ -46,7 +46,7 @@ export function parseOrderMessage(data: unknown): OrderMessage | undefined {
   };
 }
 
-async function writeCustomFields(
+export async function writeOrderCustomFields(
   apiRoot: ByProjectKeyRequestBuilder,
   orderId: string,
   fields: Record<string, string>
@@ -134,14 +134,14 @@ export async function syncOrder(
   } catch (error) {
     if (error instanceof DabusApiError && error.retryable) throw error;
     logger.error(`Order ${order.id} cannot be synced: ${String(error)}`);
-    await writeCustomFields(apiRoot, order.id, {
+    await writeOrderCustomFields(apiRoot, order.id, {
       [LAST_UPDATED_BY]: 'commercetools',
       [SYNC_STATUS]: 'FAILED',
     });
     return 'failed';
   }
 
-  await writeCustomFields(apiRoot, order.id, {
+  await writeOrderCustomFields(apiRoot, order.id, {
     [LAST_UPDATED_BY]: 'commercetools',
     [SYNC_STATUS]: 'SYNCED',
   });

@@ -31,19 +31,23 @@ describe('shipment mapper', () => {
       order_number: 'O-1',
       tracking_number: 'TRACK-1',
       carrier: 'UPS',
-      status: 'Partial',
+      status: 'shipped',
       items: [{ sku: 'SKU-2', qty: 1 }],
     });
   });
 
-  it('returns undefined when the delivery has no tracking data', () => {
-    expect(
-      mapOrderDeliveryToShipment(order, {
-        id: 'delivery-1',
-        createdAt: '2026-01-01T00:00:00.000Z',
-        items: [],
-        parcels: [],
-      } as Delivery)
-    ).toBeUndefined();
+  it('falls back to the delivery id without tracking data', () => {
+    expect(mapOrderDeliveryToShipment(order, {
+      id: 'delivery-1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      items: [{ id: 'line-1', quantity: 1 }],
+      parcels: [],
+    } as Delivery)).toEqual({
+      order_number: 'O-1',
+      tracking_number: 'delivery-1',
+      carrier: 'Standard',
+      status: 'shipped',
+      items: [{ sku: 'SKU-1', qty: 1 }],
+    });
   });
 });

@@ -74,6 +74,8 @@ describe('createOrderSubscription', () => {
           expect.objectContaining({
             resourceTypeId: 'order',
             types: expect.arrayContaining([
+              'OrderCreated',
+              'OrderStateChanged',
               'DeliveryAdded',
               'ParcelAddedToDelivery',
             ]),

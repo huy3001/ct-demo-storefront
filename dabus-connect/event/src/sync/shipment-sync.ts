@@ -6,7 +6,11 @@ import type {
 import { mapOrderDeliveryToShipment } from '../mappers/shipmentMapper';
 import { logger } from '../utils/logger.utils';
 import type { OutboundDependencies } from './outbound-common';
-import type { SyncOutcome } from './order-sync';
+import {
+  LAST_UPDATED_BY,
+  type SyncOutcome,
+  writeOrderCustomFields,
+} from './order-sync';
 
 export interface ShipmentMessage {
   type: 'DeliveryAdded' | 'ParcelAddedToDelivery';
@@ -41,6 +45,29 @@ function selectDelivery(
   return deliveries[deliveries.length - 1];
 }
 
+function sanitizeDeliveryKey(trackingNumber: string): string {
+  return trackingNumber
+    .trim()
+    .replace(/[^A-Za-z0-9_-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[-_]+|[-_]+$/g, '')
+    .slice(0, 256);
+}
+
+function isInboundDabusDelivery(delivery: Delivery): boolean {
+  if (delivery.custom?.fields?.lastUpdatedBy === 'dabus') return true;
+  if (!delivery.key) return false;
+
+  return delivery.parcels.some((parcel) => {
+    const trackingId = parcel.trackingData?.trackingId?.trim();
+    return (
+      trackingId !== undefined &&
+      (delivery.key === trackingId ||
+        delivery.key === sanitizeDeliveryKey(trackingId))
+    );
+  });
+}
+
 export async function syncShipment(
   message: ShipmentMessage,
   { apiRoot, dabus }: OutboundDependencies
@@ -48,22 +75,25 @@ export async function syncShipment(
   const order = (
     await apiRoot.orders().withId({ ID: message.orderId }).get().execute()
   ).body;
-  if (order.custom?.fields?.lastUpdatedBy === 'dabus') {
-    logger.info(`Skipping shipment for order ${order.id}: lastUpdatedBy is dabus`);
-    return 'skipped';
-  }
-
   const delivery = selectDelivery(order, message);
   if (!delivery) {
     logger.info(`Skipping shipment for order ${order.id}: delivery is unavailable`);
     return 'skipped';
   }
-  const shipment = mapOrderDeliveryToShipment(order, delivery);
-  if (!shipment) {
-    logger.info(`Skipping shipment for order ${order.id}: tracking data is unavailable`);
+  if (isInboundDabusDelivery(delivery)) {
+    logger.info(`Skipping shipment for order ${order.id}: delivery is Dabus-originated`);
     return 'skipped';
   }
 
+  const parcel =
+    (message.parcel &&
+      (delivery.parcels.find((candidate) => candidate.id === message.parcel?.id) ??
+        message.parcel)) ||
+    undefined;
+  const shipment = mapOrderDeliveryToShipment(order, delivery, parcel);
   await dabus.upsertShipment(shipment);
+  await writeOrderCustomFields(apiRoot, order.id, {
+    [LAST_UPDATED_BY]: 'commercetools',
+  });
   return 'synced';
 }
