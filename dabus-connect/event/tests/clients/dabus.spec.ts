@@ -77,6 +77,27 @@ describe('Dabus client', () => {
     expect(new DabusApiError('x', 422).retryable).toBe(false);
   });
 
+  it.each([200, 204, 404])(
+    'treats DELETE %s as an idempotent success',
+    async (status) => {
+      const { impl, calls } = fakeFetch((url) => {
+        if (url.endsWith('/token')) return json(200, { access_token: 't' });
+        return new Response(status === 204 ? null : 'deleted', { status });
+      });
+
+      await expect(
+        new DabusClient(settings, impl).deleteProduct('SKU / 1')
+      ).resolves.toBeUndefined();
+      expect(
+        calls.find(
+          (call) =>
+            call.init.method === 'DELETE' &&
+            call.url.endsWith('/product/SKU%20%2F%201')
+        )
+      ).toBeDefined();
+    }
+  );
+
   it('requires HTTPS except for loopback hosts', () => {
     const base = { DABUS_CLIENT_ID: 'i', DABUS_CLIENT_SECRET: 's' };
     expect(() =>

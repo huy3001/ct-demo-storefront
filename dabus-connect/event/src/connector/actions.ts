@@ -138,6 +138,7 @@ const SYNC_MESSAGES = [
     resourceTypeId: 'customer',
     types: [
       'CustomerCreated',
+      'CustomerDeleted',
       'CustomerEmailChanged',
       'CustomerFirstNameSet',
       'CustomerLastNameSet',
@@ -147,7 +148,9 @@ const SYNC_MESSAGES = [
     resourceTypeId: 'product',
     types: [
       'ProductCreated',
+      'ProductDeleted',
       'ProductPublished',
+      'ProductUnpublished',
       'ProductVariantAdded',
       'ProductPriceChanged',
     ],
@@ -161,6 +164,8 @@ const SYNC_CHANGES = [
   { resourceTypeId: 'category' as const },
   { resourceTypeId: 'channel' as const },
   { resourceTypeId: 'product-type' as const },
+  { resourceTypeId: 'inventory-entry' as const },
+  { resourceTypeId: 'business-unit' as const },
 ];
 
 export async function createOrderSubscription(

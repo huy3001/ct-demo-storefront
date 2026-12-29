@@ -81,14 +81,25 @@ describe('createOrderSubscription', () => {
             ]),
           }),
           expect.objectContaining({ resourceTypeId: 'business-unit' }),
-          expect.objectContaining({ resourceTypeId: 'customer' }),
-          expect.objectContaining({ resourceTypeId: 'product' }),
+          expect.objectContaining({
+            resourceTypeId: 'customer',
+            types: expect.arrayContaining(['CustomerDeleted']),
+          }),
+          expect.objectContaining({
+            resourceTypeId: 'product',
+            types: expect.arrayContaining([
+              'ProductDeleted',
+              'ProductUnpublished',
+            ]),
+          }),
           expect.objectContaining({ resourceTypeId: 'inventory-entry' }),
         ]),
         changes: [
           { resourceTypeId: 'category' },
           { resourceTypeId: 'channel' },
           { resourceTypeId: 'product-type' },
+          { resourceTypeId: 'inventory-entry' },
+          { resourceTypeId: 'business-unit' },
         ],
       }),
     });

@@ -140,7 +140,14 @@ export function createDabusFetch(
     } catch (error) {
       throw new DabusApiError(`Dabus request failed: ${String(error)}`);
     }
-    if (response.status < 200 || response.status >= 300) return response;
+    if (
+      init?.method === 'DELETE' ||
+      response.status === 204 ||
+      response.status < 200 ||
+      response.status >= 300
+    ) {
+      return response;
+    }
     const text = await response.text();
     const converted = text ? convertKeys(JSON.parse(text), camel) : {};
     return new Response(JSON.stringify(converted), {
@@ -255,6 +262,26 @@ export class DabusClient {
       }
       throw error;
     }
+  }
+
+  private async delete(path: string): Promise<void> {
+    const fetcher = createDabusFetch(this.fetchImpl, () => this.accessToken());
+    const response = await fetcher(`${this.settings.baseUrl}${path}`, {
+      method: 'DELETE',
+    });
+    if (
+      response.status === 200 ||
+      response.status === 204 ||
+      response.status === 404
+    ) {
+      return;
+    }
+    const responseBody = await response.text();
+    throw new DabusApiError(
+      `Dabus delete request failed: ${response.status}`,
+      response.status,
+      responseBody
+    );
   }
 
   /** Returns undefined when Dabus has no order with this number. */
@@ -415,6 +442,32 @@ export class DabusClient {
       () => this.inventoryItems.inventorySourceItemRepositoryV1Create(item, item.sourceCode),
       () => this.inventoryItems.inventorySourceItemRepositoryV1Update(item, item.sourceCode, item.sku)
     );
+  }
+
+  async deleteProduct(sku: string): Promise<void> {
+    await this.delete(`/product/${encodeURIComponent(sku)}`);
+  }
+
+  async deleteCategory(name: string): Promise<void> {
+    await this.delete(`/category/${encodeURIComponent(name)}`);
+  }
+
+  async deleteInventorySource(sourceCode: string): Promise<void> {
+    await this.delete(`/inventory-source/${encodeURIComponent(sourceCode)}`);
+  }
+
+  async deleteInventoryItem(sourceCode: string, sku: string): Promise<void> {
+    await this.delete(
+      `/inventory-source/${encodeURIComponent(sourceCode)}/item/${encodeURIComponent(sku)}`
+    );
+  }
+
+  async deleteCustomer(identifier: string): Promise<void> {
+    await this.delete(`/customer/${encodeURIComponent(identifier)}`);
+  }
+
+  async deleteCompany(name: string): Promise<void> {
+    await this.delete(`/company/${encodeURIComponent(name)}`);
   }
 }
 

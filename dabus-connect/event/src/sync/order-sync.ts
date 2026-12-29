@@ -13,7 +13,7 @@ export const ORDER_SUBSCRIPTION_KEY = 'dabus-sync-subscription';
 export const LAST_UPDATED_BY = 'lastUpdatedBy';
 export const SYNC_STATUS = 'dabusSyncStatus';
 
-export type SyncOutcome = 'synced' | 'skipped' | 'failed';
+export type SyncOutcome = 'synced' | 'deleted' | 'skipped' | 'failed';
 
 export interface OrderMessage {
   type: 'OrderCreated' | 'OrderStateChanged';
