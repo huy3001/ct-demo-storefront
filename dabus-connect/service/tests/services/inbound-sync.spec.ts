@@ -82,6 +82,115 @@ describe('inbound commercetools upserts', () => {
     expect(post).toHaveBeenCalled();
   });
 
+  it('sets Company associates and status from a Dabus payload', async () => {
+    const current = {
+      id: 'business-unit-1',
+      version: 2,
+      custom: { type: { id: 'existing-type' }, fields: {} },
+    };
+    const companyGet = jest.fn(() => ({
+      execute: jest.fn().mockResolvedValue({ body: current }),
+    }));
+    const companyPost = created({ ...current, version: 3 });
+    const withEmail = jest.fn(() => ({
+      get: () => ({
+        execute: jest.fn().mockResolvedValue({
+          body: { id: '2f81f2f5-c8ce-4b6d-8e7c-2f5a4b7b7f22' },
+        }),
+      }),
+    }));
+
+    await upsertInbound({
+      businessUnits: () => ({
+        withKey: () => ({ get: companyGet, post: companyPost }),
+      }),
+      customers: () => ({ withEmail }),
+      types: () => ({
+        withId: () => ({
+          get: () => ({
+            execute: jest.fn().mockResolvedValue({
+              body: {
+                id: 'existing-type',
+                fieldDefinitions: [
+                  { name: 'lastUpdatedBy' },
+                  { name: 'dabusSyncStatus' },
+                ],
+              },
+            }),
+          }),
+        }),
+      }),
+    } as never, {
+      identifier: 'acme',
+      name: 'Acme',
+      email: 'company@acme.test',
+      status: 'Inactive',
+      associates: [
+        {
+          customer_id: '3c6b1b72-e6dc-4f78-9e2a-0a8f8d6d0e11',
+          email: 'known@acme.test',
+          roles: ['buyer'],
+        },
+        {
+          customer_id: 'not-a-uuid',
+          email: 'admin@acme.test',
+          roles: ['admin', 'approver'],
+        },
+      ],
+    }, 'company');
+
+    expect(withEmail).toHaveBeenCalledWith({ email: 'admin@acme.test' });
+    expect(companyPost.mock.calls[0][0].body.actions).toEqual(
+      expect.arrayContaining([
+        {
+          action: 'setAssociates',
+          associates: [
+            {
+              customer: {
+                typeId: 'customer',
+                id: '3c6b1b72-e6dc-4f78-9e2a-0a8f8d6d0e11',
+              },
+              associateRoleAssignments: [
+                {
+                  associateRole: {
+                    typeId: 'associate-role',
+                    key: 'buyer',
+                  },
+                  inheritance: 'Enabled',
+                },
+              ],
+            },
+            {
+              customer: {
+                typeId: 'customer',
+                id: '2f81f2f5-c8ce-4b6d-8e7c-2f5a4b7b7f22',
+              },
+              associateRoleAssignments: [
+                {
+                  associateRole: {
+                    typeId: 'associate-role',
+                    key: 'admin',
+                  },
+                  inheritance: 'Enabled',
+                },
+                {
+                  associateRole: {
+                    typeId: 'associate-role',
+                    key: 'approver',
+                  },
+                  inheritance: 'Enabled',
+                },
+              ],
+            },
+          ],
+        },
+        { action: 'changeStatus', status: 'Inactive' },
+        { action: 'setCustomField', name: 'lastUpdatedBy', value: 'dabus' },
+        { action: 'setCustomField', name: 'dabusSyncStatus', value: 'SYNCED' },
+      ])
+    );
+  });
+
   it('creates a customer with a generated password', async () => {
     const post = created({ customer: { id: 'customer-1' } });
     await upsertInbound({

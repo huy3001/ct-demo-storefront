@@ -19,7 +19,14 @@ describe('outbound domain mappers', () => {
   it('maps Company', () => {
     expect(mapCompany({
       id: 'id', key: 'acme', name: 'Acme', contactEmail: 'a@acme.test',
-    } as never)).toEqual({ identifier: 'acme', name: 'Acme', email: 'a@acme.test' });
+      status: 'Active', associates: [],
+    } as never)).toEqual({
+      identifier: 'acme',
+      name: 'Acme',
+      email: 'a@acme.test',
+      status: 'Active',
+      associates: [],
+    });
   });
 
   it('maps Customer', () => {

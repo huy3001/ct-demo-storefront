@@ -80,7 +80,15 @@ describe('createOrderSubscription', () => {
               'ParcelAddedToDelivery',
             ]),
           }),
-          expect.objectContaining({ resourceTypeId: 'business-unit' }),
+          expect.objectContaining({
+            resourceTypeId: 'business-unit',
+            types: expect.arrayContaining([
+              'BusinessUnitAssociateAdded',
+              'BusinessUnitAssociateChanged',
+              'BusinessUnitAssociateRemoved',
+              'BusinessUnitStatusChanged',
+            ]),
+          }),
           expect.objectContaining({
             resourceTypeId: 'customer',
             types: expect.arrayContaining(['CustomerDeleted']),

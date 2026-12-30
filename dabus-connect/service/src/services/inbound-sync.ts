@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type {
+  AssociateDraft,
+  BusinessUnitStatus,
   BusinessUnitUpdateAction,
   CategoryUpdateAction,
   ChannelUpdateAction,
@@ -29,6 +31,7 @@ import {
   mapDabusShipmentToOrderActions,
   type DabusShipment,
 } from '../mappers/shipmentMapper';
+import { logger } from '../utils/logger.utils';
 
 export const CUSTOM_TYPE_KEY = 'dabus-sync-metadata';
 const FIELDS = {
@@ -93,6 +96,105 @@ function statusCode(error: unknown): number | undefined {
 }
 
 const escapedPredicateValue = (value: string) => value.replace(/"/g, '\\"');
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type CustomerEmailLookup = {
+  withEmail: (args: { email: string }) => {
+    get: () => {
+      execute: () => Promise<{ body: { id: string } }>;
+    };
+  };
+};
+
+function supportsCustomerEmailLookup(
+  value: unknown
+): value is CustomerEmailLookup {
+  return isRecord(value) && typeof value.withEmail === 'function';
+}
+
+async function resolveCustomerIdByEmail(
+  apiRoot: ByProjectKeyRequestBuilder,
+  email: string
+): Promise<string | undefined> {
+  const customers = apiRoot.customers();
+  const customer = await getOptional(async () => {
+    if (supportsCustomerEmailLookup(customers)) {
+      return customers.withEmail({ email }).get().execute();
+    }
+    const response = await customers
+      .get({
+        queryArgs: {
+          where: `email = "${escapedPredicateValue(email)}"`,
+          limit: 1,
+        },
+      })
+      .execute();
+    const match = response.body.results[0];
+    if (!match) return Promise.reject({ statusCode: 404 });
+    return { body: match };
+  });
+  return customer?.id;
+}
+
+function parseCompanyStatus(body: Input): BusinessUnitStatus | undefined {
+  return body.status === 'Active' || body.status === 'Inactive'
+    ? body.status
+    : undefined;
+}
+
+async function resolveCompanyAssociates(
+  apiRoot: ByProjectKeyRequestBuilder,
+  body: Input
+): Promise<AssociateDraft[] | undefined> {
+  if (!('associates' in body)) return undefined;
+  if (!Array.isArray(body.associates)) {
+    throw new CustomError(400, 'associates must be an array');
+  }
+
+  const associates: AssociateDraft[] = [];
+  for (const value of body.associates) {
+    if (!isRecord(value)) {
+      throw new CustomError(400, 'Each associate must be an object');
+    }
+    if (
+      !Array.isArray(value.roles) ||
+      value.roles.some((role) => typeof role !== 'string')
+    ) {
+      throw new CustomError(400, 'Each associate roles field must be an array of strings');
+    }
+
+    const customerId =
+      typeof value.customer_id === 'string' &&
+      UUID_PATTERN.test(value.customer_id.trim())
+        ? value.customer_id.trim()
+        : undefined;
+    const email =
+      typeof value.email === 'string' ? value.email.trim() : undefined;
+    const resolvedCustomerId =
+      customerId ||
+      (email ? await resolveCustomerIdByEmail(apiRoot, email) : undefined);
+
+    if (!resolvedCustomerId) {
+      logger.warn(
+        `Skipping Dabus Company associate${email ? ` "${email}"` : ''}: Customer not found in commercetools`
+      );
+      continue;
+    }
+
+    associates.push({
+      customer: { typeId: 'customer', id: resolvedCustomerId },
+      associateRoleAssignments: value.roles.map((role) => ({
+        associateRole: {
+          typeId: 'associate-role',
+          key: role.trim(),
+        },
+        inheritance: 'Enabled',
+      })),
+    });
+  }
+  return associates;
+}
 
 async function getOptional<T>(read: () => Promise<{ body: T }>): Promise<T | undefined> {
   try {
@@ -248,6 +350,8 @@ async function upsertCategory(apiRoot: ByProjectKeyRequestBuilder, body: Input) 
 
 async function upsertCompany(apiRoot: ByProjectKeyRequestBuilder, body: Input) {
   const draft = mapDabusCompanyToCtDraft(body);
+  const associates = await resolveCompanyAssociates(apiRoot, body);
+  const status = parseCompanyStatus(body);
   const current = await getOptional(() =>
     apiRoot.businessUnits().withKey({ key: draft.key }).get().execute()
   );
@@ -256,6 +360,8 @@ async function upsertCompany(apiRoot: ByProjectKeyRequestBuilder, body: Input) {
       await apiRoot.businessUnits().post({
         body: {
           ...draft,
+          ...(associates ? { associates } : {}),
+          ...(status ? { status } : {}),
           custom: { type: { typeId: 'type', key: CUSTOM_TYPE_KEY }, fields: FIELDS },
         },
       }).execute()
@@ -268,6 +374,8 @@ async function upsertCompany(apiRoot: ByProjectKeyRequestBuilder, body: Input) {
       const actions: BusinessUnitUpdateAction[] = [
         { action: 'changeName', name: draft.name },
         { action: 'setContactEmail', contactEmail: draft.contactEmail },
+        ...(associates ? [{ action: 'setAssociates' as const, associates }] : []),
+        ...(status ? [{ action: 'changeStatus' as const, status }] : []),
         ...(await metadataActions(apiRoot, latest.custom as Custom | undefined)),
       ];
       return apiRoot.businessUnits().withKey({ key: draft.key }).post({

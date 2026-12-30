@@ -132,6 +132,10 @@ const SYNC_MESSAGES = [
       'BusinessUnitCreated',
       'BusinessUnitNameChanged',
       'BusinessUnitContactEmailSet',
+      'BusinessUnitAssociateAdded',
+      'BusinessUnitAssociateChanged',
+      'BusinessUnitAssociateRemoved',
+      'BusinessUnitStatusChanged',
     ],
   },
   {

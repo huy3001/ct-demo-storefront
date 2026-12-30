@@ -3,7 +3,6 @@ import {
   AttributeRepositoryV1Api,
   Category,
   CategoryRepositoryV1Api,
-  Company,
   CompanyRepositoryV1Api,
   Configuration,
   Customer,
@@ -18,6 +17,7 @@ import {
   ProductRepositoryV1Api,
   ShipmentRepositoryV1Api,
 } from '../generated/dabus-client';
+import type { DabusCompany } from '../mappers/company-mapper';
 import type { DabusShipment } from '../mappers/shipmentMapper';
 import { logger } from '../utils/logger.utils';
 
@@ -396,7 +396,7 @@ export class DabusClient {
     );
   }
 
-  async upsertCompany(company: Company): Promise<void> {
+  async upsertCompany(company: DabusCompany): Promise<void> {
     await this.upsert(
       () => this.companies.companyRepositoryV1Get(company.name),
       () => this.companies.companyRepositoryV1Create(company),
